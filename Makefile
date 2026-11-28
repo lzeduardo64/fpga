@@ -3,13 +3,14 @@ DEVICE = GW2AR-LV18QN88C8/I7
 FAMILY = GW2A-18C
 FREQ = 27
 
-SRC = timing.v pll.v top.v tmds.v image.v blinky.v
+SRC = timing.v pll.v top.v tmds.v image.v led_controller.v cpu/cpu.v \
+			cpu/rom.v cpu/ram.v cpu/bus.v cpu/addr_decoder.v cpu/inst_decoder.v
 OBJ = $(SRC:%.v=$(BUILD)/%.json)
 
 all: $(BUILD)/gate.fs
 
-$(BUILD)/%.json: %.v 	
-	@mkdir -p $(BUILD)
+$(BUILD)/%.json: %.v
+	@mkdir -p $(dir $@)
 	yosys -p "read_verilog $<; hierarchy -top $(basename $(notdir $<)); proc; write_json $@"
 
 $(BUILD)/gate.json: $(OBJ)
@@ -21,7 +22,7 @@ $(BUILD)/gate_pnr.json: $(BUILD)/gate.json gate.cst
 $(BUILD)/gate.fs: $(BUILD)/gate_pnr.json
 	gowin_pack -d GW2A-18C -o $@ $^
 
-.PHONY: upload flash clean test
+.PHONY: upload flash clean test check
 
 upload: $(BUILD)/gate.fs
 	openFPGALoader -b tangnano20k $^
@@ -32,6 +33,12 @@ flash: $(BUILD)/gate.fs
 clean:
 	rm -rf $(BUILD)
 
+TEST-SRC = cpu/bus.v cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v
+
 test:
-	iverilog -o test_bench.vvp test_bench.v timing.v image.v
+	iverilog -o test_bench.vvp test_bench.v $(TEST-SRC)
 	vvp test_bench.vvp
+
+check: $(BUILD)/gate.json gate.cst
+	@nextpnr-himbaechel --json $< --device $(DEVICE) --vopt family=$(FAMILY) --vopt cst=gate.cst --freq $(FREQ) 2>&1 \
+		| grep -E "Info:.*(LUT|DFF|BRAM|BSRAM|SSRAM|PLL|IOB|Max freq|utilization)"

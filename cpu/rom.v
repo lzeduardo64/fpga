@@ -1,0 +1,18 @@
+module rom (
+  input wire clk,
+  input wire enable,
+  input wire [31:0] addr,
+  output reg [31:0] data_out
+);
+
+  reg [31:0] data[2047:0];
+
+  initial begin
+    $readmemh("program.hex", data);
+  end
+
+  always @(posedge clk) begin
+    if (enable)
+      data_out <= data[addr[12:2]];
+  end
+endmodule

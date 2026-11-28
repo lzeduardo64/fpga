@@ -4,7 +4,7 @@ module top (
     output wire tmds_clk_n,
     output wire [2:0] tmds_d_p,
     output wire [2:0] tmds_d_n,
-    output wire led1
+    output wire [5:0] leds
 );
 
     wire p_clk; // 25 MHz
@@ -16,10 +16,18 @@ module top (
     wire [9:0] x;
     wire [9:0] y;
 
-    blinky my_blink (
-        .clk(b_clk),
-        .led(led1)
-    );
+    reg [31:0] counter;
+    reg [5:0] led_d;
+
+    localparam TARGET = 27_000_000;
+    always @(posedge b_clk) begin
+        if (counter == TARGET - 1) begin
+            counter <= 0;
+            led_d <= led_d + 1;
+        end else begin
+            counter <= counter + 1;
+        end
+    end
 
     pll my_pll (
         .in_clk(b_clk),
@@ -128,7 +136,6 @@ module top (
         .Q(serial[2])
     );
 
-
     TLVDS_OBUF clk_pair (
         .I(p_clk), .O(tmds_clk_p), .OB(tmds_clk_n)
     );
@@ -140,6 +147,15 @@ module top (
     );
      TLVDS_OBUF g_pair (
         .I(serial[2]), .O(tmds_d_p[2]), .OB(tmds_d_n[2])
+    );
+
+    wire rst;
+    assign rst = 1;
+
+    bus cpu_bus(
+        .clk(b_clk),
+        .rst(rst),
+        .leds(leds)
     );
 
 endmodule

@@ -5,10 +5,17 @@ O objetivo final desse projeto é fazer um dispositivo capaz de gerar graficos 3
 carregar um pequeno OS pelo microsd.
 
 ## Estrutura
-- CPU RISC V (TODO)
+- CPU RISC V (Em implementação)
 - GPU com gráficos simples (TODO)
 - Encoder HDMI
+- Alguns perifericos
 
+### Memory Map
+| Endereço Inicial | Endereço Final | Tamanho | Região | Acesso | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `0x0000_0000` | `0x0000_1FFF` | 8 KB | RAM (`ram_en`) | R / W | Em implementação |
+| `0x0000_2000` | `0x0000_2000` | 4 B / 1 word | LEDs (`led_en`) | R / W | Implementado |
+| `0x8000_0000` | `0x8000_1FFF` | 8 KB | ROM (`rom_en`) | R | Em implementação |
 
 ## Compilação
 Para este projeto, utilizei o [OSS-CAD-SUITE](https://github.com/yosyshq/oss-cad-suite-build) para obter os programas.
