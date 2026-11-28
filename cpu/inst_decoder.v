@@ -1,3 +1,5 @@
+`include "constants.vh"
+
 module inst_decoder(
   input wire [31:0] inst,
   output wire [6:0] opcode,
@@ -16,13 +18,11 @@ assign rs1    = inst[19:15];
 assign rs2    = inst[24:20];
 assign funct7 = inst[31:25];
 
-localparam LOAD_OPCODE = 7'b0000011;
-localparam STORE_OPCODE = 7'b0100011;
-
 always @(*) begin
   case(opcode)
-    LOAD_OPCODE: imm = {{20{inst[31]}}, inst[31:20] };
-    STORE_OPCODE: imm = {{20{inst[31]}}, inst[31:25], inst[11:7]};
+    `LOAD_OPCODE: imm = {{20{inst[31]}}, inst[31:20] };
+    `STORE_OPCODE: imm = {{20{inst[31]}}, inst[31:25], inst[11:7]};
+    `LUI_OPCODE, `AUIPC_OPCODE: imm = {inst[31:12], 12'd0};
     default: imm = 32'd0;
   endcase
 end

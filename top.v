@@ -16,19 +16,6 @@ module top (
     wire [9:0] x;
     wire [9:0] y;
 
-    reg [31:0] counter;
-    reg [5:0] led_d;
-
-    localparam TARGET = 27_000_000;
-    always @(posedge b_clk) begin
-        if (counter == TARGET - 1) begin
-            counter <= 0;
-            led_d <= led_d + 1;
-        end else begin
-            counter <= counter + 1;
-        end
-    end
-
     pll my_pll (
         .in_clk(b_clk),
         .p_clk(p_clk),
@@ -150,7 +137,7 @@ module top (
     );
 
     wire rst;
-    assign rst = 1;
+    assign rst = 0;
 
     bus cpu_bus(
         .clk(b_clk),

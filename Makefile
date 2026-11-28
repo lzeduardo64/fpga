@@ -9,6 +9,8 @@ OBJ = $(SRC:%.v=$(BUILD)/%.json)
 
 all: $(BUILD)/gate.fs
 
+$(BUILD)/rom.json: program.hex cpu/rom.v
+
 $(BUILD)/%.json: %.v
 	@mkdir -p $(dir $@)
 	yosys -p "read_verilog $<; hierarchy -top $(basename $(notdir $<)); proc; write_json $@"

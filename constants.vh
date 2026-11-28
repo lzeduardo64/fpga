@@ -1,0 +1,9 @@
+`ifndef CONSTANTS_VH
+`define CONSTANTS_VH
+
+`define LOAD_OPCODE     7'b0000011
+`define STORE_OPCODE    7'b0100011
+`define AUIPC_OPCODE    7'b0010111
+`define LUI_OPCODE      7'b0110111
+
+`endif

@@ -1,3 +1,5 @@
+`include "constants.vh"
+
 module cpu (
   input wire clk,
   input wire rst,
@@ -12,6 +14,8 @@ module cpu (
   reg [31:0] regs [31:0];
   reg [31:0] pc;
   reg [31:0] ir;
+  reg [31:0] ipcr;
+
 
   reg [2:0] state;
   localparam INIT = 0;
@@ -70,6 +74,7 @@ module cpu (
 
       FETCHING: begin
         ir <= data_in;
+        ipcr <= addr;
         pc <= pc + 32'd4;
         addr <= pc;
         state <= DECODING;
@@ -81,16 +86,26 @@ module cpu (
 
       EXEC: begin
         case(opcode)
-          7'b0000011: begin
+          `LOAD_OPCODE: begin
             write <= 0;
             addr <= imm + regs[rs1];
             state <= MEM_WAIT;
           end
-          7'b0100011: begin
+          `STORE_OPCODE: begin
             write <= 1;
             addr <= imm + regs[rs1];
             data_out <= regs[rs2];
             state <= MEM_WAIT;
+          end
+          `LUI_OPCODE: begin
+            if (rd != 0)
+              regs[rd] <= imm;
+            state <= FETCHING;
+          end
+          `AUIPC_OPCODE: begin
+            if (rd != 0)
+              regs[rd] <= imm + ipcr;
+            state <= FETCHING;
           end
           default: state <= FETCHING;
         endcase
