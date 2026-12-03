@@ -7,5 +7,7 @@
 `define LUI_OPCODE      7'b0110111
 `define ALUI_OPCODE     7'b0010011
 `define ALU_OPCODE      7'b0110011
+`define JAL_OPCODE      7'b1101111
+`define JALR_OPCODE     7'b1100111
 
 `endif

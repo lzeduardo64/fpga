@@ -25,6 +25,7 @@ module cpu (
   localparam MEM_WAIT = 4;
   localparam MEM_READ = 5;
   localparam FETCH_ADDR = 6;
+  localparam FETCH_WAIT = 7;
 
   localparam PC_RESET = 32'h8000_0000;
 
@@ -94,13 +95,17 @@ module cpu (
         addr <= pc;
         ipcr <= pc;
         write <= 0;
-        state <= FETCHING;
+        state <= FETCH_WAIT;
       end
 
       FETCHING: begin
         ir <= data_in;
         npc <= pc + 4;
         state <= EXEC;
+      end
+
+      FETCH_WAIT: begin
+        state <= FETCHING;
       end
 
       DECODING: begin
@@ -128,13 +133,27 @@ module cpu (
           end
           `AUIPC_OPCODE: begin
             if (rd != 0)
-              regs[rd] <= imm + ipcr - 4;
+              regs[rd] <= imm + ipcr;
             state <= DECODING;
           end
           `ALU_OPCODE, `ALUI_OPCODE: begin
             if (rd != 0) 
               regs[rd] <= out;
 
+            state <= DECODING;
+          end
+
+          `JAL_OPCODE: begin
+            npc <= ipcr + imm;
+            if (rd != 0)
+              regs[rd] <= ipcr + 4;
+            state <= DECODING;
+          end
+
+          `JALR_OPCODE: begin
+            npc <= (regs[rs1] + imm) & ~(32'b1);
+            if (rd != 0)
+              regs[rd] <= ipcr + 4;
             state <= DECODING;
           end
 
