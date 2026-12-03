@@ -5,5 +5,7 @@
 `define STORE_OPCODE    7'b0100011
 `define AUIPC_OPCODE    7'b0010111
 `define LUI_OPCODE      7'b0110111
+`define ALUI_OPCODE     7'b0010011
+`define ALU_OPCODE      7'b0110011
 
 `endif

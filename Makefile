@@ -4,12 +4,12 @@ FAMILY = GW2A-18C
 FREQ = 27
 
 SRC = timing.v pll.v top.v tmds.v image.v led_controller.v cpu/cpu.v \
-			cpu/rom.v cpu/ram.v cpu/bus.v cpu/addr_decoder.v cpu/inst_decoder.v
+			cpu/rom.v cpu/ram.v cpu/bus.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v
 OBJ = $(SRC:%.v=$(BUILD)/%.json)
 
 all: $(BUILD)/gate.fs
 
-$(BUILD)/rom.json: program.hex cpu/rom.v
+$(BUILD)/cpu/rom.json: program.hex cpu/rom.v
 
 $(BUILD)/%.json: %.v
 	@mkdir -p $(dir $@)
@@ -35,7 +35,7 @@ flash: $(BUILD)/gate.fs
 clean:
 	rm -rf $(BUILD)
 
-TEST-SRC = cpu/bus.v cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v
+TEST-SRC = cpu/bus.v cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v
 
 test:
 	iverilog -o test_bench.vvp test_bench.v $(TEST-SRC)

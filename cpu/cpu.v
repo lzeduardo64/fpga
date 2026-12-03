@@ -56,6 +56,21 @@ module cpu (
      .funct7(funct7)
    );
 
+    wire [31:0] b;
+    assign b = (opcode == `ALUI_OPCODE) ? imm : opcode == `ALU_OPCODE ? regs[rs2] : 32'b0;
+    wire [2:0] op;
+    wire altfn;
+    assign altfn = (opcode == `ALUI_OPCODE && funct3 == 3'b101) ? ir[30] : opcode == `ALU_OPCODE ? funct7[5] : 1'b0;
+    wire [31:0] out;
+
+   alu i_alu(
+      .a(regs[rs1]),
+      .b(b),
+      .mode(funct3),
+      .alt(altfn),
+      .out(out)
+   );
+
   always @(posedge clk) begin
     if (rst) begin
       state <= INIT;
@@ -107,6 +122,13 @@ module cpu (
               regs[rd] <= imm + ipcr;
             state <= FETCHING;
           end
+          `ALU_OPCODE, `ALUI_OPCODE: begin
+            if (rd != 0) 
+              regs[rd] <= out;
+
+            state <= FETCHING;
+          end
+
           default: state <= FETCHING;
         endcase
       end
