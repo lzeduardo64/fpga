@@ -10,7 +10,7 @@ static void delay(void) {
 }
 
 int main(void) {
-  uint32_t count = 1;
+  uint32_t count = 0;
 
   while (1) {
     *OUT_LED = count;

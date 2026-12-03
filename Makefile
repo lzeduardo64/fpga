@@ -27,9 +27,9 @@ $(BUILD)/gate.fs: $(BUILD)/gate_pnr.json
 $(BUILD)/firmware/program.bin: firmware
 
 firmware:
-	@make -C firmware
+	@$(MAKE) -C firmware
 
-$(BUILD)/program.hex: firmware
+$(BUILD)/program.hex: $(BUILD)/firmware/program.bin
 	od -An -v -tx4 $(BUILD)/firmware/program.bin | tr -s ' ' '\n' | sed '/^$$/d' > $@
 
 .PHONY: upload flash clean test check firmware
