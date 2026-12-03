@@ -14,6 +14,8 @@ module bus (
   wire [31:0] cpu_data_in;
   assign cpu_data_in = ram_en ? ram_data_out : rom_en ? rom_data_out : led_en ? {26'd0, led_data_out} : 32'h00000000;
 
+  wire [2:0] cpu_funct3;
+  
   addr_decoder decoder(
     .addr(addr),
     .rom_en(rom_en),
@@ -27,7 +29,8 @@ module bus (
     .write(cpu_write),
     .data_in(cpu_data_in),
     .data_out(cpu_data_out),
-    .rst(rst)
+    .rst(rst),
+    .funct3(cpu_funct3)
   );
 
   ram ram_inst(
@@ -36,7 +39,8 @@ module bus (
     .write(cpu_write),
     .data_in(cpu_data_out),
     .data_out(ram_data_out),
-    .addr(addr)
+    .addr(addr),
+    .width(cpu_funct3)
   );
 
   rom rom_inst(

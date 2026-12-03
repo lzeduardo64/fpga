@@ -9,7 +9,8 @@ module cpu (
   input wire [31:0] data_in,
   output reg [31:0] data_out,
 
-  output reg write
+  output reg write,
+  output wire [2:0] funct3
 );
   reg [31:0] regs [31:0];
   reg [31:0] pc;
@@ -44,7 +45,6 @@ module cpu (
    wire [4:0] rd;
    wire [4:0] rs1;
    wire [4:0] rs2;
-   wire [2:0] funct3;
    wire [6:0] funct7;
 
    inst_decoder i_decoder(
@@ -60,7 +60,6 @@ module cpu (
 
     wire [31:0] b;
     assign b = (opcode == `ALUI_OPCODE) ? imm : opcode == `ALU_OPCODE ? regs[rs2] : 32'b0;
-    wire [2:0] op;
     wire altfn;
     assign altfn = (opcode == `ALUI_OPCODE && funct3 == 3'b101) ? ir[30] : opcode == `ALU_OPCODE ? funct7[5] : 1'b0;
     wire [31:0] out;
@@ -74,6 +73,7 @@ module cpu (
    );
 
    reg [31:0] npc;
+   wire [31:0] shifted = data_in >> {addr[1:0], 3'b000};
 
   always @(posedge clk) begin
     if (rst) begin
@@ -120,22 +120,26 @@ module cpu (
             addr <= imm + regs[rs1];
             state <= MEM_WAIT;
           end
+
           `STORE_OPCODE: begin
             write <= 1;
             addr <= imm + regs[rs1];
             data_out <= regs[rs2];
             state <= MEM_WAIT;
           end
+
           `LUI_OPCODE: begin
             if (rd != 0)
               regs[rd] <= imm;
             state <= DECODING;
           end
+
           `AUIPC_OPCODE: begin
             if (rd != 0)
               regs[rd] <= imm + ipcr;
             state <= DECODING;
           end
+
           `ALU_OPCODE, `ALUI_OPCODE: begin
             if (rd != 0) 
               regs[rd] <= out;
@@ -180,8 +184,16 @@ module cpu (
 
       MEM_READ: begin
         case(opcode)
-          7'b0000011: begin
-            if (rd != 0) regs[rd] <= data_in;
+          `LOAD_OPCODE: begin
+            if (rd != 0) begin
+              case (funct3)
+                3'b000: regs[rd] <= {{24{shifted[7]}}, shifted[7:0]};
+                3'b001: regs[rd] <= {{16{shifted[15]}}, shifted[15:0]};
+                3'b010: regs[rd] <= data_in;
+                3'b100: regs[rd] <= {24'b0, shifted[7:0]};
+                3'b101: regs[rd] <= {16'b0, shifted[15:0]};
+              endcase
+            end
             addr <= pc;
             state <= DECODING;
           end
