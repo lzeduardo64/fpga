@@ -51,7 +51,8 @@ module bus (
     .leds(leds),
     .data_in(cpu_data_out[5:0]),
     .data_out(led_data_out[5:0]),
-    .enable(led_en)
+    .enable(led_en),
+    .rst(rst)
   );
 
 endmodule

@@ -9,7 +9,7 @@ OBJ = $(SRC:%.v=$(BUILD)/%.json)
 
 all: $(BUILD)/gate.fs
 
-$(BUILD)/cpu/rom.json: program.hex cpu/rom.v
+$(BUILD)/cpu/rom.json: $(BUILD)/program.hex cpu/rom.v
 
 $(BUILD)/%.json: %.v
 	@mkdir -p $(dir $@)
@@ -24,12 +24,20 @@ $(BUILD)/gate_pnr.json: $(BUILD)/gate.json gate.cst
 $(BUILD)/gate.fs: $(BUILD)/gate_pnr.json
 	gowin_pack -d GW2A-18C -o $@ $^
 
-.PHONY: upload flash clean test check
+$(BUILD)/firmware/program.bin: firmware
 
-upload: $(BUILD)/gate.fs
-	openFPGALoader -b tangnano20k $^
+firmware:
+	@make -C firmware
 
-flash: $(BUILD)/gate.fs
+$(BUILD)/program.hex: firmware
+	od -An -v -tx4 $(BUILD)/firmware/program.bin | tr -s ' ' '\n' | sed '/^$$/d' > $@
+
+.PHONY: upload flash clean test check firmware
+
+upload: $(BUILD)/gate.fs 
+	openFPGALoader -b tangnano20k $<
+
+flash: $(BUILD)/gate.fs 
 	openFPGALoader -b tangnano20k -f $^
 
 clean:
@@ -37,7 +45,7 @@ clean:
 
 TEST-SRC = cpu/bus.v cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v
 
-test:
+test: $(BUILD)/program.hex
 	iverilog -o test_bench.vvp test_bench.v $(TEST-SRC)
 	vvp test_bench.vvp
 

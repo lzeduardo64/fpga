@@ -45,6 +45,7 @@ module test_rv32i;
   localparam        WAIT_NOPS  = 6;     // folga: espera o pc passar da última instrução + 6 palavras
   localparam        SETTLE_CYC = 8;     // ciclos extras após o pc passar da última instrução
   localparam        MAX_CYC    = 30000; // timeout por teste
+  localparam integer DEFAULT_TRACE_STEPS = 1000; // altere ou use +steps=N
 
   // ---------------------------------------------------------------
   // DUT
@@ -381,6 +382,50 @@ module test_rv32i;
   endtask
 
   // ---------------------------------------------------------------
+  // Rastreamento do programa real carregado de build/program.hex
+  // ---------------------------------------------------------------
+  task dump_regs;
+    integer n;
+    begin
+      $display("  Registradores:");
+      for (n = 0; n < 32; n = n + 1) begin
+        $write("    x%0d=%08h", n, uut.core.regs[n]);
+        if ((n % 4) == 3)
+          $write("\n");
+        else
+          $write("  ");
+      end
+    end
+  endtask
+
+  task trace_instruction;
+    reg [31:0] instr;
+    reg [31:0] instr_pc;
+    begin
+      // O estado 3 e EXEC. Captura a instrucao que esta prestes a executar.
+      wait (uut.core.state == 3);
+      instr    = uut.core.ir;
+      instr_pc = uut.core.ipcr;
+
+      // Espera a conclusao completa, inclusive os ciclos de LOAD/STORE.
+      // O estado 1 e FETCHING, para onde a CPU retorna ao terminar.
+      @(posedge clk);
+      #1;
+      while (uut.core.state != 1)
+        @(negedge clk);
+      #1;
+
+      $display("\n--------------------------------------------");
+      $display("PC          : %08h", instr_pc);
+      $display("Instrucao   : %08h", instr);
+      $display("Proximo PC  : %08h", uut.core.pc);
+      $display("LEDs        : %b", ~leds);
+      dump_regs;
+      $display("--------------------------------------------");
+    end
+  endtask
+
+  // ---------------------------------------------------------------
   // Helpers de teste por formato
   // ---------------------------------------------------------------
 
@@ -511,6 +556,7 @@ module test_rv32i;
   // Programa de teste
   // ---------------------------------------------------------------
   integer i;
+  integer trace_steps;
 
   initial begin
     verbose     = $test$plusargs("verbose");
@@ -1186,7 +1232,45 @@ module test_rv32i;
     grp_end;
 
     // =============================================================
-    // Resultado final
+    // Execucao do programa REAL compilado de program.s
+    // O arquivo build/program.hex deve estar no diretorio de execucao.
+    // Use +steps=N para definir quantas instrucoes rastrear (padrao: 1000).
+    // =============================================================
+    $display("\n\n############################################################");
+    $display("# EXECUCAO DO PROGRAMA REAL: build/program.hex");
+    $display("############################################################");
+
+    trace_steps = DEFAULT_TRACE_STEPS;
+    if ($value$plusargs("steps=%d", trace_steps)) begin end
+    if (trace_steps <= 0) trace_steps = DEFAULT_TRACE_STEPS;
+
+    // Para a CPU antes de substituir a ROM usada pelos testes unitarios.
+    rst = 1;
+    repeat (2) @(negedge clk);
+
+    // Evita que palavras antigas dos testes individuais sejam executadas
+    // caso o arquivo hexadecimal seja menor que a ROM.
+    for (i = 0; i < 2048; i = i + 1)
+      uut.rom_inst.data[i] = NOP_W;
+
+    // Carrega as palavras geradas a partir de program.s.
+    $readmemh("build/program.hex", uut.rom_inst.data);
+
+    // Reinicia a CPU e comeca a rastrear a partir do endereco-base da ROM.
+    rst = 0;
+    repeat (INIT_CYC) @(negedge clk);
+
+    $display("Rastreando %0d instrucoes...", trace_steps);
+    for (i = 0; i < trace_steps; i = i + 1)
+      trace_instruction;
+
+    $display("\n############################################################");
+    $display("# FIM DO RASTREAMENTO");
+    $display("# LEDs finais: %b", leds);
+    $display("############################################################");
+
+    // =============================================================
+    // Resultado final dos testes individuais
     // =============================================================
     $display("\n==================== RESULTADO FINAL ====================");
     $display("Testes: %0d/%0d passaram  |  grupos com falha: %0d", tot_pass, tot_total, groups_fail);

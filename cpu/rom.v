@@ -8,7 +8,7 @@ module rom (
   reg [31:0] data[2047:0];
 
   initial begin
-    $readmemh("program.hex", data);
+    $readmemh("build/program.hex", data);
   end
 
   always @(posedge clk) begin

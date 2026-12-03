@@ -24,6 +24,7 @@ module cpu (
   localparam EXEC = 3;
   localparam MEM_WAIT = 4;
   localparam MEM_READ = 5;
+  localparam FETCH_ADDR = 6;
 
   localparam PC_RESET = 32'h8000_0000;
 
@@ -71,6 +72,8 @@ module cpu (
       .out(out)
    );
 
+   reg [31:0] npc;
+
   always @(posedge clk) begin
     if (rst) begin
       state <= INIT;
@@ -84,19 +87,25 @@ module cpu (
           regs[i] <= 32'h0000_0000;
         end
         write <= 0;
+        state <= FETCH_ADDR;
+      end
+
+      FETCH_ADDR: begin
+        addr <= pc;
+        ipcr <= pc;
+        write <= 0;
         state <= FETCHING;
       end
 
       FETCHING: begin
         ir <= data_in;
-        ipcr <= addr;
-        pc <= pc + 32'd4;
-        addr <= pc;
-        state <= DECODING;
+        npc <= pc + 4;
+        state <= EXEC;
       end
 
       DECODING: begin
-        state <= EXEC;
+        pc <= npc;
+        state <= FETCH_ADDR;
       end
 
       EXEC: begin
@@ -115,21 +124,21 @@ module cpu (
           `LUI_OPCODE: begin
             if (rd != 0)
               regs[rd] <= imm;
-            state <= FETCHING;
+            state <= DECODING;
           end
           `AUIPC_OPCODE: begin
             if (rd != 0)
-              regs[rd] <= imm + ipcr;
-            state <= FETCHING;
+              regs[rd] <= imm + ipcr - 4;
+            state <= DECODING;
           end
           `ALU_OPCODE, `ALUI_OPCODE: begin
             if (rd != 0) 
               regs[rd] <= out;
 
-            state <= FETCHING;
+            state <= DECODING;
           end
 
-          default: state <= FETCHING;
+          default: state <= DECODING;
         endcase
       end
 
@@ -143,11 +152,11 @@ module cpu (
           7'b0000011: begin
             if (rd != 0) regs[rd] <= data_in;
             addr <= pc;
-            state <= FETCHING;
+            state <= DECODING;
           end
           default: begin
             addr <= pc;
-            state <= FETCHING;
+            state <= DECODING;
           end
         endcase
       end
