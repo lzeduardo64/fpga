@@ -157,6 +157,18 @@ module cpu (
             state <= DECODING;
           end
 
+          `BL_OPCODE: begin
+            case (funct3)
+              3'b000: if (regs[rs1] == regs[rs2]) npc <= pc + imm;
+              3'b001: if (regs[rs1] != regs[rs2]) npc <= pc + imm;
+              3'b100: if ($signed(regs[rs1]) < $signed(regs[rs2])) npc <= pc + imm;
+              3'b101: if ($signed(regs[rs1]) >= $signed(regs[rs2])) npc <= pc + imm;
+              3'b110: if (regs[rs1] < regs[rs2]) npc <= pc + imm;
+              3'b111: if (regs[rs1] >= regs[rs2]) npc <= pc + imm;
+            endcase
+            state <= DECODING;
+          end
+
           default: state <= DECODING;
         endcase
       end

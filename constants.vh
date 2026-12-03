@@ -9,5 +9,6 @@
 `define ALU_OPCODE      7'b0110011
 `define JAL_OPCODE      7'b1101111
 `define JALR_OPCODE     7'b1100111
+`define BL_OPCODE       7'b1100011
 
 `endif
