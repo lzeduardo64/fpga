@@ -4,7 +4,7 @@ FAMILY = GW2A-18C
 FREQ = 27
 
 SRC = timing.v pll.v top.v tmds.v image.v led_controller.v cpu/cpu.v \
-			cpu/rom.v cpu/ram.v cpu/bus.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v \
+			cpu/rom.v cpu/ram.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v \
 			cpu/gpu.v
 
 all: $(BUILD)/gate.fs
@@ -37,9 +37,8 @@ flash: $(BUILD)/gate.fs
 clean:
 	rm -rf $(BUILD)
 
-TEST-SRC = cpu/bus.v cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v cpu/gpu.v \
-						timing.v tmds.v gowin_stubs.v
-
+TEST-SRC =  cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v
+						
 test: $(BUILD)/program.hex
 	iverilog -o test_bench.vvp test_bench.v $(TEST-SRC)
 	vvp test_bench.vvp

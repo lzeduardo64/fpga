@@ -10,10 +10,72 @@ module top (
     wire rst;
     assign rst = 0;
 
-    bus cpu_bus(
+    wire [31:0] addr;
+    wire ram_en, rom_en, led_en, gpu_en;
+    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out;
+    wire cpu_write;
+
+    wire [31:0] cpu_data_out;
+    wire [31:0] cpu_data_in;
+    assign cpu_data_in = ram_en ? ram_data_out
+                      : rom_en ? rom_data_out
+                      : led_en ? {26'd0, led_data_out}
+                      : gpu_en ? gpu_data_out
+                      : 32'h00000000;
+
+    wire [2:0] cpu_funct3;
+  
+    addr_decoder decoder(
+        .addr,
+        .rom_en,
+        .ram_en,
+        .led_en,
+        .gpu_en
+    );
+
+    cpu core(
         .clk(b_clk),
+        .addr,
+        .write(cpu_write),
+        .data_in(cpu_data_in),
+        .data_out(cpu_data_out),
         .rst,
+        .funct3(cpu_funct3)
+    );
+
+    ram ram_inst(
+        .clk(b_clk),
+        .enable(ram_en),
+        .write(cpu_write),
+        .data_in(cpu_data_out),
+        .data_out(ram_data_out),
+        .addr,
+        .width(cpu_funct3)
+    );
+
+     rom rom_inst(
+        .clk(b_clk),
+        .enable(rom_en),
+        .data_out(rom_data_out),
+        .addr
+    );
+
+    led_controller led_ctrl(
+        .clk(b_clk),
         .leds,
+        .data_in(cpu_data_out[5:0]),
+        .data_out(led_data_out[5:0]),
+        .enable(led_en),
+        .rst
+    );
+
+    gpu i_gpu(
+        .clk(b_clk),
+        .enable(gpu_en),
+        .addr,
+        .data_in(cpu_data_out),
+        .write(cpu_write),
+
         .tmds_clk_p,
         .tmds_clk_n,
         .tmds_d_p,
