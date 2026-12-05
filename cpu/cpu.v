@@ -20,7 +20,7 @@ module cpu (
 
   reg [2:0] state;
   localparam INIT = 0;
-  localparam FETCHING = 1;
+  localparam FETCH_IR = 1;
   localparam DECODING = 2;
   localparam EXEC = 3;
   localparam MEM_WAIT = 4;
@@ -98,14 +98,14 @@ module cpu (
         state <= FETCH_WAIT;
       end
 
-      FETCHING: begin
+      FETCH_WAIT: begin
+        state <= FETCH_IR;
+      end
+
+      FETCH_IR: begin
         ir <= data_in;
         npc <= pc + 4;
         state <= EXEC;
-      end
-
-      FETCH_WAIT: begin
-        state <= FETCHING;
       end
 
       DECODING: begin
