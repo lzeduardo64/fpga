@@ -5,7 +5,7 @@ module rom (
   output reg [31:0] data_out
 );
 
-  reg [31:0] data[2047:0];
+  reg [31:0] data[6143:0];
 
   initial begin
     $readmemh("build/program.hex", data);
@@ -13,6 +13,6 @@ module rom (
 
   always @(posedge clk) begin
     if (enable)
-      data_out <= data[addr[12:2]];
+      data_out <= data[addr[14:2]];
   end
 endmodule

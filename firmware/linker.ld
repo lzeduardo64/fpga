@@ -4,7 +4,7 @@ ENTRY(_start)
 MEMORY
 {
     RAM (rwx) : ORIGIN = 0x00000000, LENGTH = 8K
-    ROM (rx)  : ORIGIN = 0x80000000, LENGTH = 8K
+    ROM (rx)  : ORIGIN = 0x80000000, LENGTH = 24K
 }
 
 SECTIONS

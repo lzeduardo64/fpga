@@ -2,20 +2,21 @@
 Implementação de um console minimo utilizando a placa Sipeed Tang Nano 20k.
 
 O objetivo final desse projeto é fazer um dispositivo capaz de gerar graficos 3D simples com um pequeno firmware capaz de 
-carregar um pequeno OS pelo microsd.
+carregar um pequeno OS pelo microsd. Como se fosse um pequeno console.
 
 ## Estrutura
-- CPU RISC V (Em implementação)
-- GPU com gráficos simples (TODO)
+- CPU RISC V
+- GPU com gráficos simples 
 - Encoder HDMI
 - Alguns perifericos
 
 ### Memory Map
-| Endereço Inicial | Endereço Final | Tamanho | Região | Acesso | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `0x0000_0000` | `0x0000_1FFF` | 8 KB | RAM (`ram_en`) | R / W | Em implementação |
-| `0x0000_2000` | `0x0000_2000` | 4 B / 1 word | LEDs (`led_en`) | R / W | Implementado |
-| `0x8000_0000` | `0x8000_1FFF` | 8 KB | ROM (`rom_en`) | R | Em implementação |
+| Endereço Inicial | Endereço Final | Tamanho | Região | Acesso |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x0000_0000` | `0x0000_1FFF` | 8 KB | RAM | R / W |
+| `0x0000_2000` | `0x0000_2000` | 1 B | LEDs | R / W |
+| `0x8000_0000` | `0x8000_5FFF` | 24 KB | ROM | R |
+| `0x9000_0000` | `0x9000_4AFF` | 12 KB | VRAM | W |
 
 ## Compilação
 Para este projeto, utilizei o [OSS-CAD-SUITE](https://github.com/yosyshq/oss-cad-suite-build) para obter os programas.

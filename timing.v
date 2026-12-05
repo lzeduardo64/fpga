@@ -6,9 +6,9 @@ module timing (
   output wire visible,
 
   output reg [9:0] x,
-  output reg [9:0] y
+  output reg [9:0] y,
+  output wire [15:0] idx
 );
-
 
 localparam H_VISIBLE = 640;
 localparam H_FRONT = 16;
@@ -49,5 +49,6 @@ end
 assign visible = (x < H_VISIBLE) & (y < V_VISIBLE);
 assign hsync = ~((x >= H_SYNC_START) & (x < H_SYNC_END));
 assign vsync = ~((y >= V_SYNC_START) & (y < V_SYNC_END));
+assign idx = (H_VISIBLE * y + x);
 
 endmodule

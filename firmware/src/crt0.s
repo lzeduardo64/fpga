@@ -7,3 +7,9 @@ _start:
 
 halt:
     j    halt
+
+.section .rodata
+.balign 4
+.global p1w
+p1w:
+    .incbin "../build/img.bin" 

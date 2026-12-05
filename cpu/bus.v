@@ -2,30 +2,39 @@ module bus (
   input wire clk,
   input wire rst,
 
-  output wire [5:0] leds
+  output wire [5:0] leds,
+  output wire tmds_clk_p,
+  output wire tmds_clk_n,
+  output wire [2:0] tmds_d_p,
+  output wire [2:0] tmds_d_n
 );
 
   wire [31:0] addr;
-  wire ram_en, rom_en, led_en;
-  wire [31:0] ram_data_out, rom_data_out, led_data_out;
+  wire ram_en, rom_en, led_en, gpu_en;
+  wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out;
   wire cpu_write ;
 
   wire [31:0] cpu_data_out;
   wire [31:0] cpu_data_in;
-  assign cpu_data_in = ram_en ? ram_data_out : rom_en ? rom_data_out : led_en ? {26'd0, led_data_out} : 32'h00000000;
+  assign cpu_data_in = ram_en ? ram_data_out
+                      : rom_en ? rom_data_out
+                      : led_en ? {26'd0, led_data_out}
+                      : gpu_en ? gpu_data_out
+                      : 32'h00000000;
 
   wire [2:0] cpu_funct3;
   
   addr_decoder decoder(
-    .addr(addr),
-    .rom_en(rom_en),
-    .ram_en(ram_en),
-    .led_en(led_en)
+    .addr,
+    .rom_en,
+    .ram_en,
+    .led_en,
+    .gpu_en
   );
 
   cpu core(
-    .clk(clk),
-    .addr(addr),
+    .clk,
+    .addr,
     .write(cpu_write),
     .data_in(cpu_data_in),
     .data_out(cpu_data_out),
@@ -34,29 +43,42 @@ module bus (
   );
 
   ram ram_inst(
-    .clk(clk),
+    .clk,
     .enable(ram_en),
     .write(cpu_write),
     .data_in(cpu_data_out),
     .data_out(ram_data_out),
-    .addr(addr),
+    .addr,
     .width(cpu_funct3)
   );
 
   rom rom_inst(
-    .clk(clk),
+    .clk,
     .enable(rom_en),
     .data_out(rom_data_out),
-    .addr(addr)
+    .addr
   );
 
   led_controller led_ctrl(
-    .clk(clk),
-    .leds(leds),
+    .clk,
+    .leds,
     .data_in(cpu_data_out[5:0]),
     .data_out(led_data_out[5:0]),
     .enable(led_en),
-    .rst(rst)
+    .rst
+  );
+
+  gpu i_gpu(
+    .clk,
+    .enable(gpu_en),
+    .addr,
+    .data_in(cpu_data_out),
+    .write(cpu_write),
+
+    .tmds_clk_p,
+    .tmds_clk_n,
+    .tmds_d_p,
+    .tmds_d_n
   );
 
 endmodule

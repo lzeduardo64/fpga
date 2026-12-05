@@ -29,7 +29,7 @@ module pll(
     );
 
   CLKDIV #(
-    .DIV_MODE("5"),
+    .DIV_MODE("5")
   ) divide (
     .HCLKIN(f_clk),
     .RESETN(locked),
