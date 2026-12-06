@@ -11,7 +11,7 @@ module top (
     assign rst = 0;
 
     wire [31:0] addr;
-    wire ram_en, rom_en, led_en, gpu_en, tim_a_enable;
+    wire ram_en, rom_en, led_en, gpu_en, tim_a_en;
     wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out;
     wire cpu_write;
 
@@ -21,7 +21,7 @@ module top (
                         : rom_en ? rom_data_out
                         : led_en ? {26'd0, led_data_out}
                         : gpu_en ? gpu_data_out
-                        : tim_a_enable ? tim_a_data_out
+                        : tim_a_en ? tim_a_data_out
                         : 32'h00000000;
 
     wire [2:0] cpu_funct3;
@@ -31,7 +31,8 @@ module top (
         .rom_en,
         .ram_en,
         .led_en,
-        .gpu_en
+        .gpu_en,
+        .tim_a_en
     );
 
     cpu core(
@@ -86,9 +87,10 @@ module top (
     timer tim_a(
         .clk(b_clk),
         .write(cpu_write),
-        .enable(tim_a_enable),
+        .enable(tim_a_en),
         .data_in(cpu_data_out),
-        .data_out(tim_a_data_out)
+        .data_out(tim_a_data_out),
+        .addr
     );
 
 endmodule

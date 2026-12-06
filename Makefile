@@ -5,11 +5,11 @@ FREQ = 27
 
 SRC = timing.v pll.v top.v tmds.v led_controller.v cpu/cpu.v \
 			cpu/rom.v cpu/ram.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v \
-			cpu/gpu.v timer.v
+			cpu/gpu.v timer.v cpu/reg_file.v
 
 all: $(BUILD)/gate.fs
 
-$(BUILD)/gate.json: $(SRC) firmware
+$(BUILD)/gate.json: $(SRC) $(BUILD)/program.hex
 	yosys -p "read_verilog $(SRC); synth_gowin -top top -json $@"
 
 $(BUILD)/gate_pnr.json: $(BUILD)/gate.json gate.cst
@@ -37,9 +37,11 @@ flash: $(BUILD)/gate.fs
 clean:
 	rm -rf $(BUILD)
 
-TEST-SRC =  cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v
+TEST-SRC = cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v top.v  timer.v \
+					cpu/reg_file.v tests/gpu_stub.v
 						
 test: $(BUILD)/program.hex
-	iverilog -o test_bench.vvp test_bench.v $(TEST-SRC)
-	vvp test_bench.vvp
+	@mkdir -p $(BUILD)
+	iverilog -g2012 -o $(BUILD)/test_bench.vvp tests/test_bench.v $(TEST-SRC)
+	vvp $(BUILD)/test_bench.vvp
 

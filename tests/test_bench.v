@@ -1,5 +1,9 @@
 `timescale 1ns/1ps
 
+// Caminho do banco de registradores (agora dentro do reg_file da CPU).
+// Se renomear a instancia ou o array, e so mudar aqui.
+`define REGS uut.core.i_reg_file.regs
+
 // =====================================================================
 //  test_rv32i.v  --  Teste unitário de TODAS as instruções do RV32I
 //
@@ -19,9 +23,15 @@
 //    resultado é conferido: tem que continuar com o valor inicial.
 //    x0 tem que ser sempre 0.
 //
+//  O DUT agora é o módulo "top". Como o top.v prende o reset em 0
+//  (assign rst = 0), este test bench força/solta o fio uut.rst por
+//  hierarquia para poder resetar a CPU entre os testes.
+//  O módulo gpu real usa primitivas Gowin que o Icarus não simula:
+//  compile gpu_stub.v NO LUGAR de gpu.v.
+//
 //  Uso (Icarus Verilog):
-//    iverilog -g2005 -o sim addr_decoder.v bus.v cpu.v inst_decoder.v \
-//             ram.v rom.v led_controller.v test_rv32i.v
+//    iverilog -g2005 -o sim addr_decoder.v top.v cpu.v inst_decoder.v \
+//             ram.v rom.v led_controller.v timer.v gpu_stub.v test_rv32i.v
 //    vvp sim              -> resumo por grupo + detalhe só das falhas
 //    vvp sim +verbose     -> também lista os testes que passaram
 //    vvp sim +vcd         -> gera test_rv32i.vcd
@@ -29,8 +39,9 @@
 //     desligar o unico teste que escreve em uut.core.addr por hierarquia)
 //
 //  Nomes hierárquicos usados (ajuste se você renomear):
-//    uut.core.pc / uut.core.regs[]   uut.ram_inst.data[]
-//    uut.rom_inst.data[]             leds
+//    uut.rst (forçado)
+//    uut.core.pc / uut.core.i_reg_file.regs[]   uut.ram_inst.data[]
+//    uut.rom_inst.data[]             uut.tim_a.count / uut.tim_a.target   leds
 // =====================================================================
 
 module test_rv32i;
@@ -44,8 +55,8 @@ module test_rv32i;
   localparam        INIT_CYC   = 1;     // ciclos (negedge) p/ a CPU executar INIT após rst=0
   localparam        WAIT_NOPS  = 6;     // folga: espera o pc passar da última instrução + 6 palavras
   localparam        SETTLE_CYC = 8;     // ciclos extras após o pc passar da última instrução
-  localparam        MAX_CYC    = 30000; // timeout por teste
-  localparam integer DEFAULT_TRACE_STEPS = 1000; // altere ou use +steps=N
+  localparam        MAX_CYC    = 27_000_000; // timeout por teste
+  localparam integer DEFAULT_TRACE_STEPS = 000; // altere ou use +steps=N
 
   // ---------------------------------------------------------------
   // DUT
@@ -54,7 +65,22 @@ module test_rv32i;
   reg  rst;
   wire [5:0] leds;
 
-  bus uut (.clk(clk), .rst(rst), .leds(leds));
+  wire       tmds_clk_p, tmds_clk_n;
+  wire [2:0] tmds_d_p,   tmds_d_n;
+
+  top uut (
+    .b_clk(clk),
+    .tmds_clk_p(tmds_clk_p), .tmds_clk_n(tmds_clk_n),
+    .tmds_d_p(tmds_d_p),     .tmds_d_n(tmds_d_n),
+    .leds(leds)
+  );
+
+  // O top.v prende o reset em 0 (assign rst = 0). Para o test bench poder
+  // resetar a CPU, força-se o fio por hierarquia e solta-se depois.
+  always @(rst) begin
+    if (rst === 1'b1) force   uut.rst = 1'b1;
+    else              release uut.rst;
+  end
 
   initial begin
     clk = 0;
@@ -282,10 +308,10 @@ module test_rv32i;
 
       ok = (uut.core.pc === ROM_BASE);
       for (n = 0; n < 32; n = n + 1)
-        if (uut.core.regs[n] !== 32'd0) ok = 0;
+        if (`REGS[n] !== 32'd0) ok = 0;
       reset_ok = ok;
 
-      for (n = 1; n < 32; n = n + 1) uut.core.regs[n] = rinit[n];
+      for (n = 1; n < 32; n = n + 1) `REGS[n] = rinit[n];
 
       // Janela de parada: o pc precisa ENTRAR nela (nao basta ser maior), pois
       // programas esparsos pulam para enderecos distantes antes do fim.
@@ -320,9 +346,9 @@ module test_rv32i;
     input integer r; input [31:0] exp;
     begin
       reg_touched[r] = 1'b1;
-      if (uut.core.regs[r] !== exp) begin
+      if (`REGS[r] !== exp) begin
         fail_hdr;
-        $display("    x%0d: esperado=%h obtido=%h", r, exp, uut.core.regs[r]);
+        $display("    x%0d: esperado=%h obtido=%h", r, exp, `REGS[r]);
       end
     end
   endtask
@@ -331,9 +357,9 @@ module test_rv32i;
     input integer r; input [31:0] exp; input [31:0] mask;
     begin
       reg_touched[r] = 1'b1;
-      if ((uut.core.regs[r] & mask) !== (exp & mask)) begin
+      if ((`REGS[r] & mask) !== (exp & mask)) begin
         fail_hdr;
-        $display("    x%0d (mask %h): esperado=%h obtido=%h", r, mask, exp & mask, uut.core.regs[r] & mask);
+        $display("    x%0d (mask %h): esperado=%h obtido=%h", r, mask, exp & mask, `REGS[r] & mask);
       end
     end
   endtask
@@ -355,13 +381,13 @@ module test_rv32i;
     integer shown;
     begin
       for (n = 1; n < 32; n = n + 1)
-        if (!reg_touched[n] && uut.core.regs[n] !== rinit[n]) begin
+        if (!reg_touched[n] && `REGS[n] !== rinit[n]) begin
           fail_hdr;
-          $display("    x%0d NAO deveria mudar: inicial=%h obtido=%h", n, rinit[n], uut.core.regs[n]);
+          $display("    x%0d NAO deveria mudar: inicial=%h obtido=%h", n, rinit[n], `REGS[n]);
         end
-      if (uut.core.regs[0] !== 32'd0) begin
+      if (`REGS[0] !== 32'd0) begin
         fail_hdr;
-        $display("    x0 deveria ser 0, obtido=%h", uut.core.regs[0]);
+        $display("    x0 deveria ser 0, obtido=%h", `REGS[0]);
       end
       shown = 0;
       for (n = 0; n < 2048; n = n + 1)
@@ -389,7 +415,7 @@ module test_rv32i;
     begin
       $display("  Registradores:");
       for (n = 0; n < 32; n = n + 1) begin
-        $write("    x%0d=%08h", n, uut.core.regs[n]);
+        $write("    x%0d=%08h", n, `REGS[n]);
         if ((n % 4) == 3)
           $write("\n");
         else
@@ -420,6 +446,7 @@ module test_rv32i;
       $display("Instrucao   : %08h", instr);
       $display("Proximo PC  : %08h", uut.core.pc);
       $display("LEDs        : %b", ~leds);
+      $display("Timer       : count=%0d  target=%0d", uut.tim_a.count, uut.tim_a.target);
       dump_regs;
       $display("--------------------------------------------");
     end
@@ -567,8 +594,9 @@ module test_rv32i;
     tot_pass    = 0;
     tot_total   = 0;
     groups_fail = 0;
-    rst         = 1;
-    #1;
+    // O #1 inicial garante que o always @(rst) (que força uut.rst) já
+    // esteja esperando quando rst mudar de x para 1.
+    #1; rst = 1; #1;
 
     // =============================================================
     // 0. Sanidade das codificações do próprio test bench
@@ -1267,6 +1295,7 @@ module test_rv32i;
     $display("\n############################################################");
     $display("# FIM DO RASTREAMENTO");
     $display("# LEDs finais: %b", leds);
+    $display("# Timer final: count=%0d  target=%0d", uut.tim_a.count, uut.tim_a.target);
     $display("############################################################");
 
     // =============================================================

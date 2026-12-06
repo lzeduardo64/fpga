@@ -10,6 +10,6 @@ halt:
 
 .section .rodata
 .balign 4
-.global p1w
-p1w:
+.global img
+img:
     .incbin "../build/img.bin" 

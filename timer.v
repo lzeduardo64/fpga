@@ -4,21 +4,41 @@ module timer(
   input wire write,
 
   input wire [31:0] data_in,
-  output reg [31:0] data_out,
-  output wire ovlflw
+  input wire [31:0] addr,
+  output reg [31:0] data_out
 
 );
 
   reg [31:0] count;
   reg [31:0] target;
+  reg ovlflw;
 
-  always @(posedge clk) begin
-    if (count == target - 1) count <= 0;
-    else count <= count + 1;
+  wire [31:0] addr_in = addr - 32'h00002004;
 
-    if (enable && write) target <= data_in;
-    if (enable) data_out <= count;
+  initial begin
+    count <= 0;
+    target <= 0;
   end
 
-  assign ovlflw = count == target;
+  always @(posedge clk) begin
+    if (count == target - 1) begin
+      count <= 0;
+      ovlflw <= 1;
+    end else begin
+      count <= count + 1;
+    end
+
+    if (enable && write && addr_in == 32'd0) begin
+      target <= data_in;
+      count <= 0;
+      ovlflw <= 0;
+    end
+
+    if (enable && addr_in == 32'd0) data_out <= count;
+    else if (enable && !write && addr_in == 32'd4) begin
+      data_out <= {31'd0, ovlflw};
+      ovlflw <= 0;
+    end
+  end
+
 endmodule

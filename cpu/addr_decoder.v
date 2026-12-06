@@ -10,7 +10,7 @@ module addr_decoder (
 assign ram_en = (addr <= 32'h00001FFF);
 
 assign led_en = (addr == 32'h00002000);
-assign tim_a_en = (addr == 32'h00002004);
+assign tim_a_en = (addr == 32'h00002004 || addr == 32'h00002008);
 
 assign rom_en = (addr >= 32'h80000000 &&
                  addr <= 32'h80005FFF);

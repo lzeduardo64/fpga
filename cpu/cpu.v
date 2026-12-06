@@ -12,7 +12,6 @@ module cpu (
   output reg write,
   output wire [2:0] funct3
 );
-  reg [31:0] regs [31:0];
   reg [31:0] pc;
   reg [31:0] ir;
   reg [31:0] ipcr;
@@ -35,9 +34,6 @@ module cpu (
     state = INIT;
     pc = PC_RESET;
     addr = PC_RESET;
-    for (i = 0; i < 32; i = i + 1) begin
-      regs[i] = 32'h0000_0000;
-    end
   end
 
    wire [6:0] opcode;
@@ -58,14 +54,32 @@ module cpu (
      .funct7(funct7)
    );
 
+   reg [31:0] rs1_data;
+   reg [31:0] rs2_data;
+   reg [31:0] rd_data;
+   reg write_reg;
+
+   reg_file i_reg_file(
+    .rs1,
+    .rs2,
+    .rd,
+    .rst,
+    .clk,
+    .write(write_reg),
+
+    .rs1_data,
+    .rs2_data,
+    .rd_data
+   );
+
     wire [31:0] b;
-    assign b = (opcode == `ALUI_OPCODE) ? imm : opcode == `ALU_OPCODE ? regs[rs2] : 32'b0;
+    assign b = (opcode == `ALUI_OPCODE) ? imm : opcode == `ALU_OPCODE ? rs2_data : 32'b0;
     wire altfn;
     assign altfn = (opcode == `ALUI_OPCODE && funct3 == 3'b101) ? ir[30] : opcode == `ALU_OPCODE ? funct7[5] : 1'b0;
     wire [31:0] out;
 
    alu i_alu(
-      .a(regs[rs1]),
+      .a(rs1_data),
       .b(b),
       .mode(funct3),
       .alt(altfn),
@@ -84,9 +98,6 @@ module cpu (
       INIT: begin
         pc <= PC_RESET;
         addr <= PC_RESET;
-        for (i = 0; i < 32; i = i + 1) begin
-          regs[i] <= 32'h0000_0000;
-        end
         write <= 0;
         state <= FETCH_ADDR;
       end
@@ -109,6 +120,7 @@ module cpu (
       end
 
       DECODING: begin
+        write_reg <= 0;
         pc <= npc;
         state <= FETCH_ADDR;
       end
@@ -117,58 +129,57 @@ module cpu (
         case(opcode)
           `LOAD_OPCODE: begin
             write <= 0;
-            addr <= imm + regs[rs1];
+            addr <= imm + rs1_data;
             state <= MEM_WAIT;
           end
 
           `STORE_OPCODE: begin
             write <= 1;
-            addr <= imm + regs[rs1];
-            data_out <= regs[rs2];
+            addr <= imm + rs1_data;
+            data_out <= rs2_data;
             state <= MEM_WAIT;
           end
 
           `LUI_OPCODE: begin
-            if (rd != 0)
-              regs[rd] <= imm;
+            rd_data <= imm;
+            write_reg <= 1;
             state <= DECODING;
           end
 
           `AUIPC_OPCODE: begin
-            if (rd != 0)
-              regs[rd] <= imm + ipcr;
+            rd_data <= imm + ipcr;
+            write_reg <= 1;
             state <= DECODING;
           end
 
           `ALU_OPCODE, `ALUI_OPCODE: begin
-            if (rd != 0) 
-              regs[rd] <= out;
-
+            rd_data <= out;
+            write_reg <= 1;
             state <= DECODING;
           end
 
           `JAL_OPCODE: begin
             npc <= ipcr + imm;
-            if (rd != 0)
-              regs[rd] <= ipcr + 4;
+            rd_data <= ipcr + 4;
+            write_reg <= 1;
             state <= DECODING;
           end
 
           `JALR_OPCODE: begin
-            npc <= (regs[rs1] + imm) & ~(32'b1);
-            if (rd != 0)
-              regs[rd] <= ipcr + 4;
+            npc <= (rs1_data + imm) & ~(32'b1);
+            rd_data <= ipcr + 4;
+            write_reg <= 1;
             state <= DECODING;
           end
 
           `BL_OPCODE: begin
             case (funct3)
-              3'b000: if (regs[rs1] == regs[rs2]) npc <= pc + imm;
-              3'b001: if (regs[rs1] != regs[rs2]) npc <= pc + imm;
-              3'b100: if ($signed(regs[rs1]) < $signed(regs[rs2])) npc <= pc + imm;
-              3'b101: if ($signed(regs[rs1]) >= $signed(regs[rs2])) npc <= pc + imm;
-              3'b110: if (regs[rs1] < regs[rs2]) npc <= pc + imm;
-              3'b111: if (regs[rs1] >= regs[rs2]) npc <= pc + imm;
+              3'b000: if (rs1_data == rs2_data) npc <= pc + imm;
+              3'b001: if (rs1_data != rs2_data) npc <= pc + imm;
+              3'b100: if ($signed(rs1_data) < $signed(rs2_data)) npc <= pc + imm;
+              3'b101: if ($signed(rs1_data) >= $signed(rs2_data)) npc <= pc + imm;
+              3'b110: if (rs1_data < rs2_data) npc <= pc + imm;
+              3'b111: if (rs1_data >= rs2_data) npc <= pc + imm;
             endcase
             state <= DECODING;
           end
@@ -185,15 +196,14 @@ module cpu (
       MEM_READ: begin
         case(opcode)
           `LOAD_OPCODE: begin
-            if (rd != 0) begin
+              write_reg <= 1;
               case (funct3)
-                3'b000: regs[rd] <= {{24{shifted[7]}}, shifted[7:0]};
-                3'b001: regs[rd] <= {{16{shifted[15]}}, shifted[15:0]};
-                3'b010: regs[rd] <= data_in;
-                3'b100: regs[rd] <= {24'b0, shifted[7:0]};
-                3'b101: regs[rd] <= {16'b0, shifted[15:0]};
+                3'b000: rd_data <= {{24{shifted[7]}}, shifted[7:0]};
+                3'b001: rd_data <= {{16{shifted[15]}}, shifted[15:0]};
+                3'b010: rd_data <= data_in;
+                3'b100: rd_data <= {24'b0, shifted[7:0]};
+                3'b101: rd_data <= {16'b0, shifted[15:0]};
               endcase
-            end
             addr <= pc;
             state <= DECODING;
           end
