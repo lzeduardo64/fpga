@@ -7,7 +7,7 @@ LD = $(PREFIX)ld
 LD_FLAGS = -m elf32lriscv -T linker.ld
 
 CC = $(PREFIX)gcc
-CC_FLAGS = -march=rv32im -mabi=ilp32 -ffreestanding -nostdlib -O0 -Wall -Wextra
+CC_FLAGS = -march=rv32i -mabi=ilp32 -ffreestanding -nostdlib -O0 -Wall -Wextra
 
 OBJCPY = $(PREFIX)objcopy
 

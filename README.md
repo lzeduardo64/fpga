@@ -15,6 +15,7 @@ carregar um pequeno OS pelo microsd. Como se fosse um pequeno console.
 | :--- | :--- | :--- | :--- | :--- |
 | `0x0000_0000` | `0x0000_1FFF` | 8 KB | RAM | R / W |
 | `0x0000_2000` | `0x0000_2000` | 1 B | LEDs | R / W |
+| `0x0000_2000` | `0x0000_2004` | 4 B | TIMER | R / W |
 | `0x8000_0000` | `0x8000_5FFF` | 24 KB | ROM | R |
 | `0x9000_0000` | `0x9000_4AFF` | 12 KB | VRAM | W |
 
