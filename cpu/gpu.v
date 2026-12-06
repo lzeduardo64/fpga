@@ -67,8 +67,9 @@ module gpu (
     reg vis;
     reg [1:0] b_ctrl;
 
+    always @(negedge p_clk) pal_idx <= vram[rd_idx];
+
     always @(posedge p_clk) begin
-        pal_idx <= vram[rd_idx];
         color <= pal_rom[pal_idx];
         b_ctrl <= {vsync, hsync};
         vis <= visible;

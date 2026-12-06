@@ -3,7 +3,7 @@ DEVICE = GW2AR-LV18QN88C8/I7
 FAMILY = GW2A-18C
 FREQ = 27
 
-SRC = timing.v pll.v top.v tmds.v image.v led_controller.v cpu/cpu.v \
+SRC = timing.v pll.v top.v tmds.v led_controller.v cpu/cpu.v \
 			cpu/rom.v cpu/ram.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v \
 			cpu/gpu.v
 
