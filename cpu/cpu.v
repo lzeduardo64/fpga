@@ -54,8 +54,8 @@ module cpu (
      .funct7(funct7)
    );
 
-   reg [31:0] rs1_data;
-   reg [31:0] rs2_data;
+   wire [31:0] rs1_data;
+   wire [31:0] rs2_data;
    reg [31:0] rd_data;
    reg write_reg;
 
@@ -76,14 +76,22 @@ module cpu (
     assign b = (opcode == `ALUI_OPCODE) ? imm : opcode == `ALU_OPCODE ? rs2_data : 32'b0;
     wire altfn;
     assign altfn = (opcode == `ALUI_OPCODE && funct3 == 3'b101) ? ir[30] : opcode == `ALU_OPCODE ? funct7[5] : 1'b0;
-    wire [31:0] out;
+    wire [31:0] out_alu;
+    wire [31:0] out_mul;
 
    alu i_alu(
       .a(rs1_data),
       .b(b),
       .mode(funct3),
       .alt(altfn),
-      .out(out)
+      .out(out_alu)
+   );
+
+   multiplier i_multiplier(
+      .a(rs1_data),
+      .b(rs2_data),
+      .mode(funct3),
+      .out(out_mul)
    );
 
    reg [31:0] npc;
@@ -152,10 +160,26 @@ module cpu (
             state <= DECODING;
           end
 
-          `ALU_OPCODE, `ALUI_OPCODE: begin
-            rd_data <= out;
-            write_reg <= 1;
-            state <= DECODING;
+          `ALU_OPCODE: begin
+            if (funct7 == 7'b0000001) begin
+              if (~funct3[2]) begin
+                rd_data <= out_mul;
+                write_reg <= 1;
+                state <= DECODING;
+              end else begin
+                state <= DECODING;
+              end
+            end else begin
+              rd_data <= out_alu;
+              write_reg <= 1;
+              state <= DECODING;
+            end
+          end
+
+          `ALUI_OPCODE: begin
+              rd_data <= out_alu;
+              write_reg <= 1;
+              state <= DECODING;
           end
 
           `JAL_OPCODE: begin

@@ -190,6 +190,16 @@ module test_rv32i;
   function [31:0] OR;  input [4:0] rd, rs1, rs2; OR  = enc_r(7'b0000000, rs2, rs1, 3'b110, rd, OP_REG); endfunction
   function [31:0] AND; input [4:0] rd, rs1, rs2; AND = enc_r(7'b0000000, rs2, rs1, 3'b111, rd, OP_REG); endfunction
 
+  // --- OP (Extensão M): xxx rd, rs1, rs2 (funct7 = 7'b0000001) ---
+  function [31:0] MUL;    input [4:0] rd, rs1, rs2; MUL    = enc_r(7'b0000001, rs2, rs1, 3'b000, rd, OP_REG); endfunction
+  function [31:0] MULH;   input [4:0] rd, rs1, rs2; MULH   = enc_r(7'b0000001, rs2, rs1, 3'b001, rd, OP_REG); endfunction
+  function [31:0] MULHSU; input [4:0] rd, rs1, rs2; MULHSU = enc_r(7'b0000001, rs2, rs1, 3'b010, rd, OP_REG); endfunction
+  function [31:0] MULHU;  input [4:0] rd, rs1, rs2; MULHU  = enc_r(7'b0000001, rs2, rs1, 3'b011, rd, OP_REG); endfunction
+  function [31:0] DIV;    input [4:0] rd, rs1, rs2; DIV    = enc_r(7'b0000001, rs2, rs1, 3'b100, rd, OP_REG); endfunction
+  function [31:0] DIVU;   input [4:0] rd, rs1, rs2; DIVU   = enc_r(7'b0000001, rs2, rs1, 3'b101, rd, OP_REG); endfunction
+  function [31:0] REM;    input [4:0] rd, rs1, rs2; REM    = enc_r(7'b0000001, rs2, rs1, 3'b110, rd, OP_REG); endfunction
+  function [31:0] REMU;   input [4:0] rd, rs1, rs2; REMU   = enc_r(7'b0000001, rs2, rs1, 3'b111, rd, OP_REG); endfunction
+
   // --- Sistema ---
   function [31:0] FENCE;  input dummy; FENCE  = 32'h0FF0_000F; endfunction   // fence iorw,iorw
   function [31:0] ECALL;  input dummy; ECALL  = 32'h0000_0073; endfunction
@@ -1257,6 +1267,108 @@ module test_rv32i;
     t_nop_like("FENCE  (nao muda estado, execucao segue)", FENCE(0));
     t_nop_like("ECALL  (tratada como NOP, execucao segue)", ECALL(0));
     t_nop_like("EBREAK (tratada como NOP, execucao segue)", EBREAK(0));
+    grp_end;
+
+// =============================================================
+    // 11. Extensão M (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU)
+    // =============================================================
+    grp("TB: codificacoes RV32M");
+    t_enc("mul x3,x1,x2",    MUL(3,1,2),    32'h022081b3);
+    t_enc("mulh x3,x1,x2",   MULH(3,1,2),   32'h022091b3);
+    t_enc("mulhsu x3,x1,x2", MULHSU(3,1,2), 32'h0220a1b3);
+    t_enc("mulhu x3,x1,x2",  MULHU(3,1,2),  32'h0220b1b3);
+    t_enc("div x3,x1,x2",    DIV(3,1,2),    32'h0220c1b3);
+    t_enc("divu x3,x1,x2",   DIVU(3,1,2),   32'h0220d1b3);
+    t_enc("rem x3,x1,x2",    REM(3,1,2),    32'h0220e1b3);
+    t_enc("remu x3,x1,x2",   REMU(3,1,2),   32'h0220f1b3);
+    grp_end;
+
+    grp("MUL");
+    t_rr("MUL 6 * 7 = 42",                  MUL(3,1,2), 32'd6,          32'd7,          32'd42);
+    t_rr("MUL 0 * 12345 = 0",               MUL(3,1,2), 32'd0,          32'd12345,      32'd0);
+    t_rr("MUL -5 * 7 = -35",                MUL(3,1,2), 32'hFFFFFFFB,   32'd7,          32'hFFFFFFDD);
+    t_rr("MUL -5 * -7 = 35",                MUL(3,1,2), 32'hFFFFFFFB,   32'hFFFFFFF9,   32'd35);
+    t_rr("MUL 0x10000 * 0x10000 (32b low)", MUL(3,1,2), 32'h00010000,   32'h00010000,   32'h00000000);
+    t_rr("MUL 0x12345678 * 0x9ABCDEF0",     MUL(3,1,2), 32'h12345678,   32'h9ABCDEF0,   32'h242D2080);
+    t_rr_rd("MUL x1,x1,x2 (rd=rs1)",        MUL(1,1,2), 1, 32'd9,       32'd8,          32'd72);
+    t_rr_rd("MUL x0,x1,x2 (rd=x0)",         MUL(0,1,2), 0, 32'd9,       32'd8,          32'd0);
+    grp_end;
+
+    grp("MULH / MULHSU / MULHU");
+    // MULH (signed x signed -> high 32 bits)
+    t_rr("MULH 0x10000 * 0x10000 = 1",      MULH(3,1,2),   32'h00010000, 32'h00010000, 32'h00000001);
+    t_rr("MULH -1 * -1 = 0",                MULH(3,1,2),   32'hFFFFFFFF, 32'hFFFFFFFF, 32'h00000000);
+    t_rr("MULH -1 * 5 = -1",                MULH(3,1,2),   32'hFFFFFFFF, 32'd5,        32'hFFFFFFFF);
+    t_rr("MULH 0x80000000 * 0x80000000",    MULH(3,1,2),   32'h80000000, 32'h80000000, 32'h40000000);
+    t_rr("MULH 0x7FFFFFFF * 0x7FFFFFFF",    MULH(3,1,2),   32'h7FFFFFFF, 32'h7FFFFFFF, 32'h3FFFFFFF);
+    // Ponto fixo Q16.16: 2.5 (0x00028000) * -1.5 (0xFFFE8000) = -3.75 -> high = 0xFFFFFFFC
+    t_rr("MULH Q16.16 (2.5 * -1.5)",        MULH(3,1,2),   32'h00028000, 32'hFFFE8000, 32'hFFFFFFFC);
+
+    // MULHSU (signed rs1 x unsigned rs2 -> high 32 bits)
+    t_rr("MULHSU -1(s) * 2(u) = -1",        MULHSU(3,1,2), 32'hFFFFFFFF, 32'd2,        32'hFFFFFFFF);
+    t_rr("MULHSU -1(s) * 0xFFFFFFFF(u)",    MULHSU(3,1,2), 32'hFFFFFFFF, 32'hFFFFFFFF, 32'hFFFFFFFF);
+    t_rr("MULHSU 0x80000000(s)*0x80000000(u)",MULHSU(3,1,2),32'h80000000, 32'h80000000, 32'hC0000000);
+    t_rr("MULHSU 2(s) * 0x80000000(u) = 1", MULHSU(3,1,2), 32'd2,        32'h80000000, 32'h00000001);
+
+    // MULHU (unsigned x unsigned -> high 32 bits)
+    t_rr("MULHU 0x80000000 * 2 = 1",        MULHU(3,1,2),  32'h80000000, 32'd2,        32'h00000001);
+    t_rr("MULHU 0xFFFFFFFF * 0xFFFFFFFF",   MULHU(3,1,2),  32'hFFFFFFFF, 32'hFFFFFFFF, 32'hFFFFFFFE);
+    t_rr("MULHU 0x12345678 * 0x9ABCDEF0",   MULHU(3,1,2),  32'h12345678, 32'h9ABCDEF0, 32'h0B00EA4E);
+    grp_end;
+
+    grp("DIV");
+    t_rr("DIV  20 / 3 = 6",                 DIV(3,1,2), 32'd20,        32'd3,        32'd6);
+    t_rr("DIV -20 / 3 = -6 (trunca p/ 0)",  DIV(3,1,2), 32'hFFFFFFEC,  32'd3,        32'hFFFFFFFA);
+    t_rr("DIV  20 / -3 = -6",               DIV(3,1,2), 32'd20,        32'hFFFFFFFD, 32'hFFFFFFFA);
+    t_rr("DIV -20 / -3 = 6",                DIV(3,1,2), 32'hFFFFFFEC,  32'hFFFFFFFD, 32'd6);
+    t_rr("DIV  0 / -5 = 0",                 DIV(3,1,2), 32'd0,         32'hFFFFFFFB, 32'd0);
+    // Casos especiais obrigatorios da spec RISC-V:
+    t_rr("DIV  42 / 0 = -1 (div por zero)", DIV(3,1,2), 32'd42,        32'd0,        32'hFFFFFFFF);
+    t_rr("DIV -42 / 0 = -1 (div por zero)", DIV(3,1,2), 32'hFFFFFFD6,  32'd0,        32'hFFFFFFFF);
+    t_rr("DIV  0 / 0 = -1 (div por zero)",  DIV(3,1,2), 32'd0,         32'd0,        32'hFFFFFFFF);
+    t_rr("DIV  INT_MIN / -1 = INT_MIN (ovf)",DIV(3,1,2),32'h80000000,  32'hFFFFFFFF, 32'h80000000);
+    grp_end;
+
+    grp("DIVU");
+    t_rr("DIVU 20 / 3 = 6",                 DIVU(3,1,2), 32'd20,       32'd3,        32'd6);
+    t_rr("DIVU 0x80000000 / 2 = 0x40000000",DIVU(3,1,2), 32'h80000000, 32'd2,        32'h40000000);
+    t_rr("DIVU 0xFFFFFFFF / 2 = 0x7FFFFFFF",DIVU(3,1,2), 32'hFFFFFFFF, 32'd2,        32'h7FFFFFFF);
+    t_rr("DIVU 0x80000000 / 0xFFFFFFFF = 0",DIVU(3,1,2), 32'h80000000, 32'hFFFFFFFF, 32'd0);
+    // Caso especial obrigatorio da spec RISC-V:
+    t_rr("DIVU 42 / 0 = 0xFFFFFFFF",        DIVU(3,1,2), 32'd42,       32'd0,        32'hFFFFFFFF);
+    grp_end;
+
+    grp("REM");
+    t_rr("REM  20 % 3 = 2",                 REM(3,1,2), 32'd20,        32'd3,        32'd2);
+    t_rr("REM -20 % 3 = -2 (sinal dividendo)",REM(3,1,2),32'hFFFFFFEC, 32'd3,        32'hFFFFFFFE);
+    t_rr("REM  20 % -3 = 2 (sinal dividendo)",REM(3,1,2),32'd20,       32'hFFFFFFFD, 32'd2);
+    t_rr("REM -20 % -3 = -2",               REM(3,1,2), 32'hFFFFFFEC,  32'hFFFFFFFD, 32'hFFFFFFFE);
+    // Casos especiais obrigatorios da spec RISC-V:
+    t_rr("REM  42 % 0 = 42 (div por zero)", REM(3,1,2), 32'd42,        32'd0,        32'd42);
+    t_rr("REM -42 % 0 = -42 (div por zero)",REM(3,1,2), 32'hFFFFFFD6,  32'd0,        32'hFFFFFFD6);
+    t_rr("REM  INT_MIN % -1 = 0 (ovf)",     REM(3,1,2), 32'h80000000,  32'hFFFFFFFF, 32'd0);
+    grp_end;
+
+    grp("REMU");
+    t_rr("REMU 20 % 3 = 2",                 REMU(3,1,2), 32'd20,       32'd3,        32'd2);
+    t_rr("REMU 0xFFFFFFFF % 10 = 5",        REMU(3,1,2), 32'hFFFFFFFF, 32'd10,       32'd5);
+    t_rr("REMU 0x80000000 % 0xFFFFFFFF",    REMU(3,1,2), 32'h80000000, 32'hFFFFFFFF, 32'h80000000);
+    // Caso especial obrigatorio da spec RISC-V:
+    t_rr("REMU 42 % 0 = 42 (div por zero)", REMU(3,1,2), 32'd42,       32'd0,        32'd42);
+    grp_end;
+
+    // Sequência típica de fusão MULH + MUL (o compilador GCC gera isso
+    // quando o código C faz DIV seguido de REM nos mesmos operandos)
+    grp("RV32M: sequencia 64b e Q16.16");
+    begin_test("MULH + MUL mesmo par (x3=high, x4=low)");
+    setr(1, 32'h12345678);
+    setr(2, 32'h9ABCDEF0);
+    emit(MULH(3,1,2));
+    emit(MUL(4,1,2));
+    run_prog;
+    chk_reg(3, 32'h0B00EA4E);
+    chk_reg(4, 32'h242D2080);
+    end_test;
     grp_end;
 
     // =============================================================
