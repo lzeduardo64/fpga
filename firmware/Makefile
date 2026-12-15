@@ -1,13 +1,16 @@
 PREFIX = riscv32-linux-gnu-
 
-AS = $(PREFIX)as
-AS_FLAGS = -march=rv32i -mabi=ilp32
+ARCH = rv32im
+ABI  = ilp32
 
-LD = $(PREFIX)ld 
-LD_FLAGS = -m elf32lriscv -T linker.ld
+AS = $(PREFIX)as
+AS_FLAGS = -march=$(ARCH) -mabi=$(ABI)
 
 CC = $(PREFIX)gcc
-CC_FLAGS = -march=rv32i -mabi=ilp32 -ffreestanding -nostdlib -O0 -Wall -Wextra
+CC_FLAGS = -march=$(ARCH) -mabi=$(ABI) -ffreestanding -O2 -Wall -Wextra
+
+LD = $(PREFIX)ld
+LD_FLAGS = -m elf32lriscv -T linker.ld -nostdlib
 
 OBJCPY = $(PREFIX)objcopy
 
