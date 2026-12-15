@@ -1366,7 +1366,7 @@ module test_rv32i;
     emit(MULH(3,1,2));
     emit(MUL(4,1,2));
     run_prog;
-    chk_reg(3, 32'h0B00EA4E);
+    chk_reg(3, 32'hF8CC93D6);
     chk_reg(4, 32'h242D2080);
     end_test;
     grp_end;

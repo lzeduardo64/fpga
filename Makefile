@@ -5,7 +5,7 @@ FREQ = 27
 
 SRC = timing.v pll.v top.v tmds.v led_controller.v cpu/cpu.v \
 			cpu/rom.v cpu/ram.v cpu/addr_decoder.v cpu/inst_decoder.v cpu/alu.v \
-			cpu/gpu.v timer.v cpu/reg_file.v cpu/multiplier.v
+			cpu/gpu.v timer.v cpu/reg_file.v cpu/multiplier.v cpu/divider.v
 
 all: $(BUILD)/gate.fs
 
@@ -38,7 +38,7 @@ clean:
 	rm -rf $(BUILD)
 
 TEST-SRC = cpu/addr_decoder.v cpu/cpu.v cpu/rom.v cpu/ram.v cpu/inst_decoder.v led_controller.v cpu/alu.v top.v  timer.v \
-					cpu/reg_file.v  cpu/multiplier.v  tests/gpu_stub.v
+					cpu/reg_file.v  cpu/multiplier.v cpu/divider.v tests/gpu_stub.v
 						
 test: $(BUILD)/program.hex
 	@mkdir -p $(BUILD)

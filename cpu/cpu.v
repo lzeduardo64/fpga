@@ -17,7 +17,7 @@ module cpu (
   reg [31:0] ipcr;
 
 
-  reg [2:0] state;
+  reg [3:0] state;
   localparam INIT = 0;
   localparam FETCH_IR = 1;
   localparam DECODING = 2;
@@ -26,6 +26,7 @@ module cpu (
   localparam MEM_READ = 5;
   localparam FETCH_ADDR = 6;
   localparam FETCH_WAIT = 7;
+  localparam DIV_WAIT = 8;
 
   localparam PC_RESET = 32'h8000_0000;
 
@@ -78,6 +79,9 @@ module cpu (
     assign altfn = (opcode == `ALUI_OPCODE && funct3 == 3'b101) ? ir[30] : opcode == `ALU_OPCODE ? funct7[5] : 1'b0;
     wire [31:0] out_alu;
     wire [31:0] out_mul;
+    wire [31:0] out_div;
+    reg start_div;
+    wire div_end;
 
    alu i_alu(
       .a(rs1_data),
@@ -94,6 +98,16 @@ module cpu (
       .out(out_mul)
    );
 
+   divider i_divider(
+     .a(rs1_data),
+     .b(rs2_data),
+     .mode(funct3),
+     .out(out_div),
+     .clk,
+     .rst(~start_div),
+     .rdy(div_end)
+   );
+
    reg [31:0] npc;
    wire [31:0] shifted = data_in >> {addr[1:0], 3'b000};
 
@@ -108,6 +122,7 @@ module cpu (
         addr <= PC_RESET;
         write <= 0;
         state <= FETCH_ADDR;
+        start_div <= 0;
       end
 
       FETCH_ADDR: begin
@@ -167,7 +182,8 @@ module cpu (
                 write_reg <= 1;
                 state <= DECODING;
               end else begin
-                state <= DECODING;
+                start_div <= 1;
+                state <= DIV_WAIT;
               end
             end else begin
               rd_data <= out_alu;
@@ -210,6 +226,15 @@ module cpu (
 
           default: state <= DECODING;
         endcase
+      end
+
+      DIV_WAIT: begin
+        if (div_end) begin
+          rd_data <= out_div;
+          start_div <= 0;
+          write_reg <= 1;
+          state <= DECODING;
+        end
       end
 
       MEM_WAIT: begin
