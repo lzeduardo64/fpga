@@ -10,6 +10,7 @@ struct timer {
 #define VRAM ((volatile uint8_t *)0x90000000u)
 #define TIM_A ((struct timer *)0x00002004u)
 #define OUT_WS2812 ((volatile uint32_t *)0x0000200Cu)
+#define OUT_UART ((volatile uint8_t *)0x00002010u)
 
 #define DIV 10
 #define TICKS (27000000 / DIV)
@@ -44,6 +45,8 @@ static uint32_t color_wheel(uint32_t pos) {
   return (r << 16) | (g << 8) | b;
 }
 
+static const char msg[] = "Hello World!";
+
 int main(void) {
   uint32_t hue = 0;
   uint32_t cnt = 0;
@@ -56,10 +59,18 @@ int main(void) {
     VRAM[i] = 0;
   }
 
+  int idx = 0;
+
   while (1) {
     if (TIM_A->flags != 0u) {
       hue += 4u;
       *OUT_WS2812 = color_wheel(hue);
+      if (msg[idx] != 0) {
+        *OUT_UART = msg[idx];
+        idx++;
+      } else {
+        idx = 0;
+      }
 
       cnt++;
       if (cnt % DIV == 0) {
