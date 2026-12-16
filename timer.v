@@ -21,13 +21,6 @@ module timer(
   end
 
   always @(posedge clk) begin
-    if (count == target - 1) begin
-      count <= 0;
-      ovlflw <= 1;
-    end else begin
-      count <= count + 1;
-    end
-
     if (enable && write && addr_in == 32'd0) begin
       target <= data_in;
       count <= 0;
@@ -38,6 +31,14 @@ module timer(
     else if (enable && !write && addr_in == 32'd4) begin
       data_out <= {31'd0, ovlflw};
       ovlflw <= 0;
+    end
+
+
+    else if (count >= target - 1) begin
+      count <= 0;
+      ovlflw <= 1;
+    end else begin
+      count <= count + 1;
     end
   end
 

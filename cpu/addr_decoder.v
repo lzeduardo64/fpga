@@ -4,13 +4,15 @@ module addr_decoder (
   output wire ram_en,
   output wire led_en,
   output wire gpu_en,
-  output wire tim_a_en
+  output wire tim_a_en,
+  output wire led_ws2812_en
 );
 
 assign ram_en = (addr <= 32'h00001FFF);
 
 assign led_en = (addr == 32'h00002000);
 assign tim_a_en = (addr == 32'h00002004 || addr == 32'h00002008);
+assign led_ws2812_en = (addr == 32'h0000200C);
 
 assign rom_en = (addr >= 32'h80000000 &&
                  addr <= 32'h80005FFF);

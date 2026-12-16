@@ -4,24 +4,26 @@ module top (
     output wire tmds_clk_n,
     output wire [2:0] tmds_d_p,
     output wire [2:0] tmds_d_n,
-    output wire [5:0] leds
+    output wire [5:0] leds,
+    output wire ws2812
 );
 
     wire rst;
     assign rst = 0;
 
     wire [31:0] addr;
-    wire ram_en, rom_en, led_en, gpu_en, tim_a_en;
-    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out;
+    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en;
+    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data;
     wire cpu_write;
 
     wire [31:0] cpu_data_out;
     wire [31:0] cpu_data_in;
     assign cpu_data_in = ram_en ? ram_data_out
                         : rom_en ? rom_data_out
-                        : led_en ? {26'd0, led_data_out}
+                        : led_en ? {26'd0, led_data_out[5:0]}
                         : gpu_en ? gpu_data_out
                         : tim_a_en ? tim_a_data_out
+                        : led_ws2812_en ? {8'd0, led_ws2812_data[23:0]}
                         : 32'h00000000;
 
     wire [2:0] cpu_funct3;
@@ -32,7 +34,8 @@ module top (
         .ram_en,
         .led_en,
         .gpu_en,
-        .tim_a_en
+        .tim_a_en,
+        .led_ws2812_en
     );
 
     cpu core(
@@ -67,7 +70,7 @@ module top (
         .leds,
         .data_in(cpu_data_out[5:0]),
         .data_out(led_data_out[5:0]),
-        .enable(led_en),
+        .enable(led_en & cpu_write),
         .rst
     );
 
@@ -91,6 +94,14 @@ module top (
         .data_in(cpu_data_out),
         .data_out(tim_a_data_out),
         .addr
+    );
+
+    ws2812_ctrl i_ws2812(
+        .rgb_color(cpu_data_out[23:0]),
+        .clk(b_clk),
+        .data(ws2812),
+        .saved_color_out(led_ws2812_data[23:0]),
+        .en_write(led_ws2812_en)
     );
 
 endmodule
