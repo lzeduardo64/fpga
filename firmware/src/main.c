@@ -62,15 +62,18 @@ int main(void) {
   int idx = 0;
 
   while (1) {
-    if (TIM_A->flags != 0u) {
-      hue += 4u;
-      *OUT_WS2812 = color_wheel(hue);
+    if (*OUT_UART == 0) {
       if (msg[idx] != 0) {
         *OUT_UART = msg[idx];
         idx++;
       } else {
         idx = 0;
       }
+    }
+
+    if (TIM_A->flags != 0u) {
+      hue += 4u;
+      *OUT_WS2812 = color_wheel(hue);
 
       cnt++;
       if (cnt % DIV == 0) {

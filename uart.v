@@ -1,7 +1,9 @@
 module uart(
   input wire clk,
   
+  input wire write,
   input wire [7:0] din,
+  output reg [31:0] dout,
   input wire en,
   output reg tx
 );
@@ -15,6 +17,7 @@ module uart(
   reg [2:0] last_sent;
   reg [2:0] last_write;
   reg en_prev;
+  wire full = last_write + 3'd1 == last_sent;
 
   localparam SEND_START = 0;
   localparam STATE_SEND_BIT = 1;
@@ -76,14 +79,15 @@ module uart(
     endcase
   end
 
-  wire en_pulse = en && !en_prev;
+  wire en_pulse = en && write && !en_prev;
 
   always @(posedge clk) begin
-    en_prev <= en;
-    if (en_pulse) begin
+    en_prev <= en && write;
+    if (en_pulse & !full) begin
       last_write <= last_write + 3'd1;
       buffer[last_write + 3'd1] <= din;
     end
+    if (en) dout <= {30'd0, full};
   end
 
 endmodule

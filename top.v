@@ -14,7 +14,7 @@ module top (
 
     wire [31:0] addr;
     wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en;
-    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data;
+    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data, uart_dout;
     wire cpu_write;
 
     wire [31:0] cpu_data_out;
@@ -25,6 +25,7 @@ module top (
                         : gpu_en ? gpu_data_out
                         : tim_a_en ? tim_a_data_out
                         : led_ws2812_en ? {8'd0, led_ws2812_data[23:0]}
+                        : uart_en ? uart_dout
                         : 32'h00000000;
 
     wire [2:0] cpu_funct3;
@@ -110,7 +111,9 @@ module top (
         .clk(b_clk),
         .en(uart_en),
         .din(cpu_data_out[7:0]),
-        .tx(uart_tx)
+        .tx(uart_tx),
+        .write(cpu_write),
+        .dout(uart_dout)
     );
 
 endmodule
