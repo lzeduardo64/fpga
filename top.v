@@ -6,7 +6,8 @@ module top (
     output wire [2:0] tmds_d_n,
     output wire [5:0] leds,
     output wire ws2812,
-    output wire uart_tx
+    output wire uart_tx,
+    input wire uart_rx
 );
 
     wire rst;
@@ -112,8 +113,10 @@ module top (
         .en(uart_en),
         .din(cpu_data_out[7:0]),
         .tx(uart_tx),
+        .rx(uart_rx),
         .write(cpu_write),
-        .dout(uart_dout)
+        .dout(uart_dout),
+        .addr
     );
 
 endmodule

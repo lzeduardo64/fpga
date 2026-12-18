@@ -6,11 +6,16 @@ struct timer {
   volatile uint32_t flags;
 };
 
+struct uart {
+  volatile uint8_t data;
+  volatile uint8_t flags;
+};
+
 #define OUT_LED ((volatile uint8_t *)0x00002000u)
 #define VRAM ((volatile uint8_t *)0x90000000u)
 #define TIM_A ((struct timer *)0x00002004u)
 #define OUT_WS2812 ((volatile uint32_t *)0x0000200Cu)
-#define OUT_UART ((volatile uint8_t *)0x00002010u)
+#define OUT_UART ((volatile struct uart *)0x00002010u)
 
 #define DIV 10
 #define TICKS (27000000 / DIV)
@@ -62,23 +67,21 @@ int main(void) {
   int idx = 0;
 
   while (1) {
-    if (*OUT_UART == 0) {
-      if (msg[idx] != 0) {
-        *OUT_UART = msg[idx];
-        idx++;
-      } else {
-        idx = 0;
-      }
+    uint8_t flags = OUT_UART->flags;
+    if ((flags & 2) && !(flags & 1)) {
+      uint8_t data = OUT_UART->data;
+      OUT_UART->data = data;
+      *OUT_LED = data;
     }
 
     if (TIM_A->flags != 0u) {
       hue += 4u;
       *OUT_WS2812 = color_wheel(hue);
 
-      cnt++;
-      if (cnt % DIV == 0) {
-        *OUT_LED = *OUT_LED + 1;
-      }
+      /* cnt++;
+       if (cnt % DIV == 0) {
+         *OUT_LED = *OUT_LED + 1;
+       }*/
     }
   }
 }

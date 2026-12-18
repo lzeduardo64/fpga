@@ -14,7 +14,7 @@ assign ram_en = (addr <= 32'h00001FFF);
 assign led_en = (addr == 32'h00002000);
 assign tim_a_en = (addr == 32'h00002004 || addr == 32'h00002008);
 assign led_ws2812_en = (addr == 32'h0000200C);
-assign uart_en = (addr == 32'h00002010);
+assign uart_en = (addr == 32'h00002010 || addr == 32'h00002011);
 
 assign rom_en = (addr >= 32'h80000000 &&
                  addr <= 32'h80005FFF);
