@@ -157,16 +157,8 @@ module uart(
       tx_buffer[tx_last_write + 3'd1] <= din;
     end
     if (en_pulse & !write) begin
-      case (addr)
-        32'h00002010: begin
-          dout <= {24'd0, rx_buffer[rx_last_read]};
-          rx_last_read <= rx_last_read + 3'd1;
-        end
-        32'h00002011: begin
-          dout <= {16'd0, 6'd0, available, full, 8'd0};
-        end
-        default: dout <= 32'd0;
-      endcase
+      dout <= {16'd0, 6'd0, available, full, rx_buffer[rx_last_read]};
+      if (addr[1:0] == 2'b00) rx_last_read <= rx_last_read + 3'd1;
     end
   end
 

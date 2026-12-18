@@ -1,4 +1,4 @@
-PREFIX = riscv32-linux-gnu-
+PREFIX = ./xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-
 
 ARCH = rv32im
 ABI  = ilp32
@@ -34,7 +34,12 @@ $(BUILD)/program.bin: $(OBJ)
 	$(LD) $(LD_FLAGS) $^ -o $(BUILD)/program.elf
 	$(OBJCPY) -O binary $(BUILD)/program.elf $(BUILD)/program.bin
 
-.PHONY: clean
+toolchain: 
+	@wget https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v15.2.0-1/xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64.tar.gz
+	@tar -xvf xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64.tar.gz
+	@rm xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64.tar.gz
+
+.PHONY: clean toolchain
 
 clean:
 	rm -rf $(BUILD)

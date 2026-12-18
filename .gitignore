@@ -3,3 +3,4 @@ oss-cad-suite
 *.vcd
 *.vvp
 *.vcd
+xpack-riscv-none-elf-gcc-15.2.0-1
