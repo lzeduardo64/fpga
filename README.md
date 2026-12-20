@@ -14,11 +14,12 @@ carregar um pequeno OS pelo microsd. Como se fosse um pequeno console.
 | Endereço Inicial | Endereço Final | Tamanho | Região | Acesso |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x0000_0000` | `0x0000_1FFF` | 8 KB | RAM | R / W |
-| `0x0000_2000` | `0x0000_2000` | 1 B | LEDs | R / W |
-| `0x0000_2004` | `0x0000_2008` | 2 B | TIMER | R / W |
-| `0x0000_200C` | `0x0000_200C` | 1 B | WS2812 | R / W |
+| `0x1000_0000` | `0x1000_0000` | 1 B | LEDs | R / W |
+| `0x1000_0010` | `0x1000_0014` | 8 B | TIMER | R / W |
+| `0x1000_0030` | `0x1000_0030` | 4 B | WS2812 | R / W |
+| `0x2000_0000` | `0x201F_FFFF` | 2MB | SDRAM | R / W |
 | `0x8000_0000` | `0x8000_5FFF` | 24 KB | ROM | R |
-| `0x9000_0000` | `0x9000_4AFF` | 12 KB | VRAM | W |
+| `0x9000_0000` | `0x9000_4AFF` | 18 KB | VRAM | W |
 
 ## Compilação
 Para este projeto, utilizei o [OSS-CAD-SUITE](https://github.com/yosyshq/oss-cad-suite-build) para obter os programas.

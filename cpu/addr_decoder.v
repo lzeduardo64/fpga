@@ -1,28 +1,35 @@
 module addr_decoder (
   input wire [31:0] addr,
-  output wire rom_en,
-  output wire ram_en,
-  output wire led_en,
-  output wire gpu_en,
-  output wire tim_a_en,
-  output wire led_ws2812_en,
-  output wire uart_en,
-  output wire sdram_en
+  output reg rom_en,
+  output reg ram_en,
+  output reg led_en,
+  output reg gpu_en,
+  output reg tim_a_en,
+  output reg led_ws2812_en,
+  output reg uart_en,
+  output reg sdram_en
 );
 
-assign ram_en = (addr <= 32'h00001FFF);
+always @(*) begin
+  rom_en = 0;
+  ram_en = 0;
+  led_en = 0;
+  gpu_en = 0;
+  tim_a_en = 0;
+  led_ws2812_en = 0;
+  uart_en = 0;
+  sdram_en = 0;
 
-assign led_en = (addr == 32'h00002000);
-assign tim_a_en = (addr == 32'h00002004 || addr == 32'h00002008);
-assign led_ws2812_en = (addr == 32'h0000200C);
-assign uart_en = (addr == 32'h00002010 || addr == 32'h00002011);
-
-assign sdram_en = (addr >= 32'h30000000 && addr <= 32'h301FFFFF);
-
-assign rom_en = (addr >= 32'h80000000 &&
-                 addr <= 32'h80005FFF);
-
-assign gpu_en = (addr >= 32'h90000000 &&
-                 addr <= 32'h90004AFF);
+  casez (addr)
+    32'h0000_????: ram_en = 1;
+    32'h1000_000?: led_en = 1;
+    32'h1000_001?: tim_a_en = 1;
+    32'h1000_002?: led_ws2812_en = 1;
+    32'h1000_003?: uart_en = 1;
+    32'h20??_????: sdram_en = 1;
+    32'h8000_????: rom_en = 1;
+    32'h9000_????: gpu_en = 1;
+  endcase
+end
 
 endmodule

@@ -11,12 +11,12 @@ struct uart {
   volatile uint8_t flags;
 };
 
-#define OUT_LED ((volatile uint8_t *)0x00002000u)
+#define OUT_LED ((volatile uint8_t *)0x10000000)
 #define VRAM ((volatile uint8_t *)0x90000000u)
-#define TIM_A ((struct timer *)0x00002004u)
-#define OUT_WS2812 ((volatile uint32_t *)0x0000200Cu)
-#define OUT_UART ((volatile struct uart *)0x00002010u)
-#define SDRAM ((volatile uint32_t *)0x30000000u)
+#define TIM_A ((struct timer *)0x10000010)
+#define OUT_WS2812 ((volatile uint32_t *)0x10000020)
+#define OUT_UART ((volatile struct uart *)0x10000030)
+#define SDRAM ((volatile uint32_t *)0x20000000u)
 
 #define DIV 10
 #define TICKS (27000000 / DIV)
