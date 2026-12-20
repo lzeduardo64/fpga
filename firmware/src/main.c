@@ -16,6 +16,7 @@ struct uart {
 #define TIM_A ((struct timer *)0x00002004u)
 #define OUT_WS2812 ((volatile uint32_t *)0x0000200Cu)
 #define OUT_UART ((volatile struct uart *)0x00002010u)
+#define SDRAM ((volatile uint32_t *)0x30000000u)
 
 #define DIV 10
 #define TICKS (27000000 / DIV)
@@ -54,7 +55,6 @@ static const char msg[] = "Hello World!";
 
 int main(void) {
   uint32_t hue = 0;
-  uint32_t cnt = 0;
 
   *OUT_LED = 0;
   TIM_A->count = TICKS;
@@ -64,24 +64,26 @@ int main(void) {
     VRAM[i] = 0;
   }
 
-  int idx = 0;
+  SDRAM[0] = 0x15; // escreve 0b010101 (nos 6 LEDs, alterna ligado/desligado)
+  uint32_t val = SDRAM[0];
+  *OUT_LED = val & 0xFF; // se a SDRAM funcionou, os LEDs vão mostrar 0x55!
 
   while (1) {
     uint8_t flags = OUT_UART->flags;
     if ((flags & 2) && !(flags & 1)) {
       uint8_t data = OUT_UART->data;
       OUT_UART->data = data;
-      *OUT_LED = data;
+
+      // Escreve na SDRAM
+      SDRAM[0] = (uint32_t)data;
+
+      // Lê da SDRAM e mostra nos LEDs
+      *OUT_LED = (uint8_t)SDRAM[0];
     }
 
     if (TIM_A->flags != 0u) {
       hue += 4u;
       *OUT_WS2812 = color_wheel(hue);
-
-      /* cnt++;
-       if (cnt % DIV == 0) {
-         *OUT_LED = *OUT_LED + 1;
-       }*/
     }
   }
 }

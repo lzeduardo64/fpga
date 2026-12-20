@@ -10,7 +10,8 @@ module cpu (
   output reg [31:0] data_out,
 
   output reg write,
-  output wire [2:0] funct3
+  output wire [2:0] funct3,
+  input wire mem_ready
 );
   reg [31:0] pc;
   reg [31:0] ir;
@@ -238,8 +239,10 @@ module cpu (
       end
 
       MEM_WAIT: begin
-        write <= 0;
-        state <= MEM_READ;
+        if (mem_ready) begin
+          write <= 0;
+          state <= MEM_READ;
+        end
       end
 
       MEM_READ: begin

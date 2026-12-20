@@ -7,15 +7,26 @@ module top (
     output wire [5:0] leds,
     output wire ws2812,
     output wire uart_tx,
-    input wire uart_rx
+    input wire uart_rx,
+
+    output wire O_sdram_clk,
+    output wire O_sdram_cke,
+    output wire O_sdram_cs_n,
+    output wire O_sdram_cas_n,
+    output wire O_sdram_ras_n,
+    output wire O_sdram_wen_n,
+    output wire [3:0] O_sdram_dqm,
+    output wire [10:0] O_sdram_addr,
+    output wire [1:0] O_sdram_ba,
+    inout wire [31:0] IO_sdram_dq
 );
 
     wire rst;
     assign rst = 0;
 
     wire [31:0] addr;
-    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en;
-    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data, uart_dout;
+    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en, sdram_en;
+    wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data, uart_dout, sdram_data_out;
     wire cpu_write;
 
     wire [31:0] cpu_data_out;
@@ -27,9 +38,14 @@ module top (
                         : tim_a_en ? tim_a_data_out
                         : led_ws2812_en ? {8'd0, led_ws2812_data[23:0]}
                         : uart_en ? uart_dout
+                        : sdram_en ? sdram_data_out
                         : 32'h00000000;
 
     wire [2:0] cpu_funct3;
+
+    wire sdram_ready;
+    wire mem_ready = sdram_en ? sdram_ready : 1'b1;
+
   
     addr_decoder decoder(
         .addr,
@@ -39,7 +55,8 @@ module top (
         .gpu_en,
         .tim_a_en,
         .led_ws2812_en,
-        .uart_en
+        .uart_en,
+        .sdram_en
     );
 
     cpu core(
@@ -49,7 +66,8 @@ module top (
         .data_in(cpu_data_in),
         .data_out(cpu_data_out),
         .rst,
-        .funct3(cpu_funct3)
+        .funct3(cpu_funct3),
+        .mem_ready
     );
 
     ram ram_inst(
@@ -117,6 +135,29 @@ module top (
         .write(cpu_write),
         .dout(uart_dout),
         .addr
+    );
+
+
+    sdram i_sdram(
+        .clk(b_clk),
+        .cpu_en(sdram_en),
+        .cpu_funct3,
+        .cpu_write,
+        .addr(addr[22:2]),
+        .din(cpu_data_out),
+        .dout(sdram_data_out),
+        .ready(sdram_ready),
+
+        .O_sdram_clk,
+        .O_sdram_cke,
+        .O_sdram_cs_n,
+        .O_sdram_cas_n,
+        .O_sdram_ras_n,
+        .O_sdram_wen_n,
+        .O_sdram_dqm,
+        .O_sdram_addr,
+        .O_sdram_ba,
+        .IO_sdram_dq
     );
 
 endmodule
