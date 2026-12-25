@@ -7,7 +7,8 @@ module addr_decoder (
   output reg tim_a_en,
   output reg led_ws2812_en,
   output reg uart_en,
-  output reg sdram_en
+  output reg sdram_en,
+  output reg spia_en
 );
 
 always @(*) begin
@@ -19,6 +20,7 @@ always @(*) begin
   led_ws2812_en = 0;
   uart_en = 0;
   sdram_en = 0;
+  spia_en = 0;
 
   casez (addr)
     32'h0000_????: ram_en = 1;
@@ -26,6 +28,7 @@ always @(*) begin
     32'h1000_001?: tim_a_en = 1;
     32'h1000_002?: led_ws2812_en = 1;
     32'h1000_003?: uart_en = 1;
+    32'h1000_004?: spia_en = 1;
     32'h20??_????: sdram_en = 1;
     32'h8000_????: rom_en = 1;
     32'h9000_????: gpu_en = 1;
