@@ -1,37 +1,21 @@
+/* Teste da SDRAM (8 MB em 0x20000000) para RV32, sem libc. */
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
-
-struct timer {
-  volatile uint32_t count;
-  volatile uint32_t flags;
-};
 
 struct uart {
   volatile uint8_t data;
   volatile uint8_t flags;
 };
 
-struct spi {
-  volatile uint8_t data;
-  volatile uint8_t cs;
-};
-
 #define OUT_LED ((volatile uint8_t *)0x10000000)
-#define TIM_A ((struct timer *)0x10000010)
-#define OUT_WS2812 ((volatile uint32_t *)0x10000020)
-#define OUT_UART ((volatile struct uart *)0x10000030)
-#define SPI_A ((struct spi *)0x10000040)
-#define SDRAM ((volatile uint32_t *)0x20000000u)
-#define VRAM ((volatile uint8_t *)0x90000000u)
+#define OUT_UART ((struct uart *)0x10000030)
 
-#define DIV 10
-#define TICKS (27000000 / DIV)
+#define SDRAM_BASE 0x20000000u
+#define SDRAM_SIZE (8u * 1024u * 1024u)
+#define MAX_PRINT 8u
 
-#define SPI_DATA_MASK 0x0FFu
-#define SPI_XFER_BIT (1u << 8)
-#define SPI_STATUS (*(volatile uint32_t *)0x10000040)
-
+/* ---------- UART ---------- */
 static void uart_putc(char c) {
   while (OUT_UART->flags & 1u) {
   }
@@ -47,292 +31,201 @@ static void uart_puts(const char *s) {
     uart_putc(*s++);
 }
 
-static void uart_puthex8(uint8_t val) {
-  static const char hex[] = "0123456789ABCDEF";
-  uart_putc(hex[(val >> 4) & 0x0Fu]);
-  uart_putc(hex[val & 0x0Fu]);
+static void uart_puthex32(uint32_t v) {
+  uart_puts("0x");
+  for (int shift = 28; shift >= 0; shift -= 4)
+    uart_putc("0123456789ABCDEF"[(v >> shift) & 0xFu]);
 }
 
-static void uart_puthex32(uint32_t val) {
-  uart_puthex8((uint8_t)(val >> 24));
-  uart_puthex8((uint8_t)(val >> 16));
-  uart_puthex8((uint8_t)(val >> 8));
-  uart_puthex8((uint8_t)(val));
+/* ---------- Padrao ---------- */
+/* xorshift32 e bijetivo: palavras diferentes geram valores diferentes */
+static uint32_t pattern(uint32_t word, uint32_t seed) {
+  uint32_t x = word ^ seed;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  return x;
 }
 
-static uint16_t read_u16_le(const uint8_t *p) {
-  return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+/* Valor que deve ser lido em 'addr' com 'size' bytes (little-endian) */
+static uint32_t expected_at(uint32_t addr, int size, int sign, uint32_t seed,
+                            uint32_t inv) {
+  uint32_t w = pattern((addr - SDRAM_BASE) >> 2, seed) ^ inv;
+  uint32_t v = w >> ((addr & 3u) * 8u);
+
+  if (size == 1)
+    return sign ? (uint32_t)(int)(signed char)v : (v & 0xFFu);
+  if (size == 2)
+    return sign ? (uint32_t)(int)(short)v : (v & 0xFFFFu);
+  return w;
 }
 
-static uint32_t read_u32_le(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
-         ((uint32_t)p[3] << 24);
+/* ---------- Acesso ---------- */
+static void write_mem(uint32_t addr, int size, uint32_t v) {
+  if (size == 1)
+    *(volatile uint8_t *)addr = (uint8_t)v; /* sb */
+  else if (size == 2)
+    *(volatile uint16_t *)addr = (uint16_t)v; /* sh */
+  else
+    *(volatile uint32_t *)addr = v; /* sw */
 }
 
-static uint8_t spi_transfer(uint8_t byte) {
-  while (SPI_STATUS & SPI_XFER_BIT) {
+static uint32_t read_mem(uint32_t addr, int size, int sign) {
+  if (size == 1) {
+    if (sign)
+      return (uint32_t)(int)*(volatile signed char *)addr; /* lb */
+    return *(volatile uint8_t *)addr;                      /* lbu */
   }
-  SPI_A->data = byte;
-  while (SPI_STATUS & SPI_XFER_BIT) {
+  if (size == 2) {
+    if (sign)
+      return (uint32_t)(int)*(volatile short *)addr; /* lh */
+    return *(volatile uint16_t *)addr;               /* lhu */
   }
-  return (uint8_t)(SPI_STATUS & SPI_DATA_MASK);
+  return *(volatile uint32_t *)addr; /* lw */
 }
 
-static uint8_t sd_send_cmd(uint8_t cmd, uint32_t arg, uint8_t crc) {
-  SPI_A->cs = 1;
-  spi_transfer(0xFF);
-  SPI_A->cs = 0;
-  spi_transfer(0xFF);
+/* ---------- Diagnostico ---------- */
+static void diagnose(uint32_t addr, int wsize, int rsize, uint32_t seed,
+                     uint32_t inv, uint32_t exp, uint32_t got, uint32_t again) {
+  uart_puts("  suspeita: ");
 
-  spi_transfer(0x40 | cmd);
-  spi_transfer((uint8_t)(arg >> 24));
-  spi_transfer((uint8_t)(arg >> 16));
-  spi_transfer((uint8_t)(arg >> 8));
-  spi_transfer((uint8_t)(arg));
-  spi_transfer(crc);
-
-  uint8_t resp = 0xFF;
-  for (int i = 0; i < 16; i++) {
-    resp = spi_transfer(0xFF);
-    if ((resp & 0x80u) == 0)
-      break;
-  }
-  return resp;
-}
-
-static void sd_deselect(void) {
-  SPI_A->cs = 1;
-  spi_transfer(0xFF);
-}
-
-static int sd_init(void) {
-  SPI_A->cs = 1;
-  for (int i = 0; i < 10; i++)
-    spi_transfer(0xFF);
-
-  uint8_t r = sd_send_cmd(0, 0, 0x95);
-  sd_deselect();
-  uart_puts("CMD0: ");
-  uart_puthex8(r);
-  uart_puts("\r\n");
-  if (r != 0x01)
-    return -1;
-
-  r = sd_send_cmd(8, 0x000001AAu, 0x87);
-  uint8_t r7[4];
-  for (int i = 0; i < 4; i++)
-    r7[i] = spi_transfer(0xFF);
-  sd_deselect();
-  uart_puts("CMD8: ");
-  uart_puthex8(r);
-  for (int i = 0; i < 4; i++) {
-    uart_putc(' ');
-    uart_puthex8(r7[i]);
-  }
-  uart_puts("\r\n");
-
-  int ok = 0;
-  for (int retry = 0; retry < 1000; retry++) {
-    r = sd_send_cmd(55, 0, 0x65);
-    sd_deselect();
-    if (r > 0x01)
-      break;
-
-    r = sd_send_cmd(41, 0x40000000u, 0x77);
-    sd_deselect();
-    if (r == 0x00) {
-      ok = 1;
-      break;
-    }
-  }
-  uart_puts("ACMD41: ");
-  uart_puthex8(r);
-  uart_puts("\r\n");
-  return ok ? 0 : -2;
-}
-
-static int sd_read_sector(uint32_t sector, uint8_t *buf) {
-  uint8_t r = sd_send_cmd(17, sector, 0xFF);
-  if (r != 0x00) {
-    sd_deselect();
-    uart_puts("CMD17 ERR: ");
-    uart_puthex8(r);
-    uart_puts("\r\n");
-    return -1;
+  if (again == exp) {
+    uart_puts("releitura certa -> captura da leitura (dout/timing)\r\n");
+    return;
   }
 
-  uint8_t token = 0xFF;
-  for (int i = 0; i < 50000; i++) {
-    token = spi_transfer(0xFF);
-    if (token != 0xFF)
-      break;
-  }
-  if (token != 0xFE) {
-    sd_deselect();
-    uart_puts("TOKEN ERR: ");
-    uart_puthex8(token);
-    uart_puts("\r\n");
-    return -2;
-  }
-
-  for (int i = 0; i < 512; i++) {
-    buf[i] = spi_transfer(0xFF);
-  }
-
-  spi_transfer(0xFF);
-  spi_transfer(0xFF);
-
-  sd_deselect();
-  return 0;
-}
-
-typedef struct {
-  uint32_t part_start;
-  uint32_t bytes_per_sector;
-  uint32_t sectors_per_cluster;
-  uint32_t fat_start_sector;
-  uint32_t data_start_sector;
-  uint32_t root_cluster;
-} fat32_info_t;
-
-static fat32_info_t fs;
-static uint8_t sector_buf[512];
-
-static uint32_t cluster_to_sector(uint32_t cluster) {
-  return fs.data_start_sector + (cluster - 2u) * fs.sectors_per_cluster;
-}
-
-static int fat32_mount(uint32_t part_lba) {
-  if (sd_read_sector(part_lba, sector_buf) != 0) {
-    uart_puts("Erro ao ler BPB\r\n");
-    return -1;
-  }
-
-  if (sector_buf[510] != 0x55 || sector_buf[511] != 0xAA) {
-    uart_puts("Assinatura FAT32 invalida!\r\n");
-    return -2;
-  }
-
-  uint16_t bytes_per_sec = read_u16_le(&sector_buf[11]);
-  uint8_t sec_per_clus = sector_buf[13];
-  uint16_t rsvd_secs = read_u16_le(&sector_buf[14]);
-  uint8_t num_fats = sector_buf[16];
-  uint32_t fat_size_32 = read_u32_le(&sector_buf[36]);
-  uint32_t root_clus = read_u32_le(&sector_buf[44]);
-
-  fs.part_start = part_lba;
-  fs.bytes_per_sector = bytes_per_sec;
-  fs.sectors_per_cluster = sec_per_clus;
-  fs.fat_start_sector = part_lba + rsvd_secs;
-  fs.data_start_sector = fs.fat_start_sector + (uint32_t)num_fats * fat_size_32;
-  fs.root_cluster = root_clus;
-
-  uart_puts("FAT32 montado!\r\n");
-  uart_puts("  FAT start : 0x");
-  uart_puthex32(fs.fat_start_sector);
-  uart_puts("\r\n");
-  uart_puts("  Data start: 0x");
-  uart_puthex32(fs.data_start_sector);
-  uart_puts("\r\n");
-  uart_puts("  Sec/Clus  : 0x");
-  uart_puthex8(fs.sectors_per_cluster);
-  uart_puts("\r\n");
-  uart_puts("  Root Clus : 0x");
-  uart_puthex32(fs.root_cluster);
-  uart_puts("\r\n");
-  return 0;
-}
-
-static void fat32_list_root(void) {
-  uint32_t sector = cluster_to_sector(fs.root_cluster);
-
-  uart_puts("\r\n--- Arquivos no diretorio raiz ---\r\n");
-
-  for (uint32_t s = 0; s < fs.sectors_per_cluster; s++) {
-    if (sd_read_sector(sector + s, sector_buf) != 0) {
-      uart_puts("Erro lendo diretorio\r\n");
-      return;
-    }
-
-    for (uint32_t e = 0; e < 512; e += 32) {
-      uint8_t first = sector_buf[e];
-      uint8_t attr = sector_buf[e + 11];
-
-      if (first == 0x00) {
+  /* O valor lido pertence a um endereco que difere em um bit? */
+  if (rsize == 4) {
+    for (int bit = 2; bit < 23; bit++) {
+      uint32_t other = SDRAM_BASE + ((addr - SDRAM_BASE) ^ (1u << bit));
+      if (got == expected_at(other, 4, 0, seed, inv)) {
+        uart_puts("dado de ");
+        uart_puthex32(other);
+        uart_puts(" -> mapeamento banco/linha/coluna\r\n");
         return;
       }
-      if (first == 0xE5) {
-        continue;
-      }
-      if ((attr & 0x0F) == 0x0F) {
-        continue;
-      }
-      if (attr & 0x08) {
-        continue;
-      }
-
-      for (int i = 0; i < 8; i++) {
-        if (sector_buf[e + i] != ' ')
-          uart_putc((char)sector_buf[e + i]);
-      }
-      if (sector_buf[e + 8] != ' ') {
-        uart_putc('.');
-        for (int i = 8; i < 11; i++) {
-          if (sector_buf[e + i] != ' ')
-            uart_putc((char)sector_buf[e + i]);
-        }
-      }
-
-      if (attr & 0x10) {
-        uart_puts("  <DIR>");
-      }
-
-      uint32_t clus_hi = read_u16_le(&sector_buf[e + 20]);
-      uint32_t clus_lo = read_u16_le(&sector_buf[e + 26]);
-      uint32_t cluster = (clus_hi << 16) | clus_lo;
-      uint32_t size = read_u32_le(&sector_buf[e + 28]);
-
-      uart_puts("  [clus=0x");
-      uart_puthex32(cluster);
-      uart_puts(" size=0x");
-      uart_puthex32(size);
-      uart_puts("]\r\n");
     }
   }
+
+  if (wsize < 4)
+    uart_puts("escrita parcial -> DQM ou dq_out\r\n");
+  else if (rsize < 4)
+    uart_puts("leitura parcial -> selecao de byte/sinal na CPU ou bus\r\n");
+  else
+    uart_puts("dado corrompido -> timing, linha de dados ou refresh\r\n");
+}
+
+/* ---------- Uma fase: escreve tudo, depois le tudo ---------- */
+static uint32_t run_phase(const char *name, int wsize, int rsize, int sign,
+                          uint32_t seed, uint32_t inv) {
+  uint32_t end = SDRAM_BASE + SDRAM_SIZE;
+  uint32_t errors = 0;
+
+  uart_puts("\r\n== ");
+  uart_puts(name);
+  uart_puts(" ==\r\nescrevendo ");
+  for (uint32_t a = SDRAM_BASE; a < end; a += (uint32_t)wsize) {
+    write_mem(a, wsize, expected_at(a, wsize, 0, seed, inv));
+    if ((a & 0xFFFFFu) == 0)
+      uart_putc('.');
+  }
+
+  uart_puts("\r\nlendo      ");
+  for (uint32_t a = SDRAM_BASE; a < end; a += (uint32_t)rsize) {
+    uint32_t got = read_mem(a, rsize, sign);
+    uint32_t exp = expected_at(a, rsize, sign, seed, inv);
+
+    if ((a & 0xFFFFFu) == 0)
+      uart_putc('.');
+
+    if (got == exp)
+      continue;
+
+    errors++;
+    if (errors > MAX_PRINT)
+      continue;
+
+    uint32_t again = read_mem(a, rsize, sign);
+    uart_puts("\r\nERRO em ");
+    uart_puthex32(a);
+    uart_puts("\r\n  esperado ");
+    uart_puthex32(exp);
+    uart_puts("  lido ");
+    uart_puthex32(got);
+    uart_puts("\r\n  xor      ");
+    uart_puthex32(exp ^ got);
+    uart_puts("  releitura ");
+    uart_puthex32(again);
+    uart_puts("\r\n");
+    diagnose(a, wsize, rsize, seed, inv, exp, got, again);
+  }
+
+  uart_puts("\r\nerros: ");
+  uart_puthex32(errors);
+  uart_puts("\r\n");
+  return errors;
+}
+
+/* ---------- Retencao (auto-refresh) ---------- */
+static uint32_t retention_test(void) {
+  uint32_t end = SDRAM_BASE + SDRAM_SIZE;
+  uint32_t errors = 0;
+
+  uart_puts("\r\n== retencao ==\r\n");
+  for (uint32_t a = SDRAM_BASE; a < end; a += 4)
+    write_mem(a, 4, expected_at(a, 4, 0, 0xC0FFEE00u, 0));
+
+  uart_puts("esperando...\r\n");
+  for (volatile uint32_t i = 0; i < 10000000u; i++) {
+  }
+
+  for (uint32_t a = SDRAM_BASE; a < end; a += 4) {
+    uint32_t got = read_mem(a, 4, 0);
+    if (got == expected_at(a, 4, 0, 0xC0FFEE00u, 0))
+      continue;
+    if (errors++ < MAX_PRINT) {
+      uart_puts("ERRO em ");
+      uart_puthex32(a);
+      uart_puts(" lido ");
+      uart_puthex32(got);
+      uart_puts(" -> conferir refresh\r\n");
+    }
+  }
+
+  uart_puts("erros: ");
+  uart_puthex32(errors);
+  uart_puts("\r\n");
+  return errors;
+}
+
+static void run_sdram_test(void) {
+  uint32_t total = 0;
+  *OUT_LED = 0;
+
+  total += run_phase("sw / lw", 4, 4, 0, 0x12345678u, 0);
+  total += run_phase("sw / lw invertido", 4, 4, 0, 0x12345678u, 0xFFFFFFFFu);
+  total += run_phase("sh / lhu", 2, 2, 0, 0xA5A51234u, 0);
+  total += run_phase("sb / lbu", 1, 1, 0, 0x5A5A4321u, 0);
+  total += run_phase("sh / lw", 2, 4, 0, 0x0BADF00Du, 0);
+  total += run_phase("sb / lw", 1, 4, 0, 0xDEADBEEFu, 0);
+  total += run_phase("sw / lh", 4, 2, 1, 0x13579BDFu, 0);
+  total += run_phase("sw / lb", 4, 1, 1, 0x2468ACE0u, 0);
+  total += retention_test();
+
+  uart_puts("\r\nTOTAL de erros: ");
+  uart_puthex32(total);
+  uart_puts(total ? "  FAIL\r\n" : "  OK\r\n");
+  *OUT_LED = total ? 0x02 : 0x01;
 }
 
 int main(void) {
-  *OUT_LED = 0;
-  TIM_A->count = TICKS;
-
-  uart_puts("\r\n--- FAT32 TEST ---\r\n");
-
-  if (sd_init() == 0) {
-    if (fat32_mount(32768u) == 0) {
-      fat32_list_root();
-      *OUT_LED = 0x01;
-    } else {
-      *OUT_LED = 0x02;
-    }
-  } else {
-    *OUT_LED = 0x04;
-  }
+  run_sdram_test();
 
   while (1) {
     uint8_t flags = OUT_UART->flags;
     if ((flags & 2) && !(flags & 1)) {
-      uint8_t data = OUT_UART->data;
-      OUT_UART->data = data;
-
-      if (data == 'r') {
-        uart_puts("\r\n--- Relendo FAT32 ---\r\n");
-        if (sd_init() == 0 && fat32_mount(32768u) == 0) {
-          fat32_list_root();
-          *OUT_LED = 0x01;
-        } else {
-          *OUT_LED = 0x02;
-        }
-      }
+      if (OUT_UART->data == 't')
+        run_sdram_test();
     }
   }
 }

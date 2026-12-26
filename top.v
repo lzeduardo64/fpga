@@ -30,7 +30,7 @@ module top (
     assign rst = 0;
 
     wire [31:0] addr;
-    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en, sdram_en;
+    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en, sdram_en, spia_en;
     wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data, uart_dout, sdram_data_out;
     wire [31:0] spia_data_out;
     wire cpu_write;
@@ -146,7 +146,7 @@ module top (
     );
 
 
-    spi bl616_spi(
+    spi sd_spi(
         .clk(b_clk),
         .cpu_en(spia_en),
         .din(cpu_data_out),
@@ -166,7 +166,7 @@ module top (
         .cpu_en(sdram_en),
         .cpu_funct3,
         .cpu_write,
-        .addr(addr[22:2]),
+        .addr(addr[23:0]),
         .din(cpu_data_out),
         .dout(sdram_data_out),
         .ready(sdram_ready),

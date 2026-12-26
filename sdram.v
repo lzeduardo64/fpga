@@ -3,7 +3,7 @@ module sdram(
   input wire cpu_en,
   input wire cpu_write,
   input wire [2:0] cpu_funct3,
-  input wire [20:0] addr,
+  input wire [22:0] addr,
   input wire [31:0] din,
   output reg [31:0] dout,
   output reg ready,
@@ -118,22 +118,22 @@ module sdram(
             ready <= 0;
             counter <= 0;
             state <= cpu_write ? WRITE : READ;
-            O_sdram_ba <= 2'b00;
+            O_sdram_ba <= {addr[22], addr[21]};
             O_sdram_ras_n <= 0;
             O_sdram_cas_n <= 1;
             O_sdram_wen_n <= 1;
-            O_sdram_addr <= addr[18:8];
+            O_sdram_addr <= addr[20:10];
           end
         end
       end
 
       {READ, tRCD}: begin
-        O_sdram_ba <= 2'b00;
+        O_sdram_ba <= {addr[22], addr[21]};
         O_sdram_ras_n <= 1;
         O_sdram_cas_n <= 0;
         O_sdram_wen_n <= 1;
         O_sdram_addr[10] <= 1'b1;
-        O_sdram_addr[9:0] <= {2'b00, addr[7:0]};
+        O_sdram_addr[9:0] <= addr[9:2];
         O_sdram_dqm <= 4'b0000;
       end
 
@@ -167,12 +167,12 @@ module sdram(
         end
         endcase
 
-        O_sdram_ba <= 2'b00;
+        O_sdram_ba <= {addr[22], addr[21]};
         O_sdram_ras_n <= 1;
         O_sdram_cas_n <= 0;
         O_sdram_wen_n <= 0;
         O_sdram_addr[10] <= 1'b1;
-        O_sdram_addr[9:0] <= {2'b00, addr[7:0]};
+        O_sdram_addr[9:0] <= addr[9:2];
         dq_oen <= 1'b0;
       end
 
