@@ -17,7 +17,7 @@ $(BUILD)/gate_pnr.json: $(BUILD)/gate.json gate.cst
 	 nextpnr-himbaechel --json $< --write $@ --device $(DEVICE) --vopt family=$(FAMILY) --vopt cst=gate.cst --freq $(FREQ)
 
 $(BUILD)/gate.fs: $(BUILD)/gate_pnr.json
-	gowin_pack -d $(FAMILY) -o $@ $^
+	gowin_pack --mspi_as_gpio -d $(FAMILY) -o $@ $^
 
 $(BUILD)/firmware/program.bin: firmware
 
@@ -34,6 +34,9 @@ upload: $(BUILD)/gate.fs
 
 flash: $(BUILD)/gate.fs 
 	openFPGALoader -b tangnano20k -f $^
+
+flash-firmware: firmware
+	openFPGALoader -b tangnano20k --external-flash -o 0x200000 $(BUILD)/firmware/program.bin
 
 clean:
 	rm -rf $(BUILD)

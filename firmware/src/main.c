@@ -1,21 +1,39 @@
-/* Teste da SDRAM (8 MB em 0x20000000) para RV32, sem libc. */
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
+
+struct timer {
+  volatile uint32_t count;
+  volatile uint32_t flags;
+};
 
 struct uart {
   volatile uint8_t data;
   volatile uint8_t flags;
 };
 
+struct spi {
+  volatile uint8_t data;
+  volatile uint8_t cs;
+};
+
 #define OUT_LED ((volatile uint8_t *)0x10000000)
-#define OUT_UART ((struct uart *)0x10000030)
+#define TIM_A ((struct timer *)0x10000010)
+#define OUT_WS2812 ((volatile uint32_t *)0x10000020)
+#define OUT_UART ((volatile struct uart *)0x10000030)
+#define SPI_A ((struct spi *)0x10000040)
+#define SPI_B ((struct spi *)0x10000050)
+#define SDRAM ((volatile uint32_t *)0x20000000u)
+#define VRAM ((volatile uint8_t *)0x90000000u)
 
-#define SDRAM_BASE 0x20000000u
-#define SDRAM_SIZE (8u * 1024u * 1024u)
-#define MAX_PRINT 8u
+#define DIV 10
+#define TICKS (27000000 / DIV)
 
-/* ---------- UART ---------- */
+#define SPI_DATA_MASK 0x0FFu
+#define SPI_XFER_BIT (1u << 8)
+#define SPIA_STATUS (*(volatile uint32_t *)0x10000040)
+#define SPIB_STATUS (*(volatile uint32_t *)0x10000050)
+
 static void uart_putc(char c) {
   while (OUT_UART->flags & 1u) {
   }
@@ -31,201 +49,113 @@ static void uart_puts(const char *s) {
     uart_putc(*s++);
 }
 
-static void uart_puthex32(uint32_t v) {
-  uart_puts("0x");
-  for (int shift = 28; shift >= 0; shift -= 4)
-    uart_putc("0123456789ABCDEF"[(v >> shift) & 0xFu]);
+static void uart_puthex8(uint8_t val) {
+  static const char hex[] = "0123456789ABCDEF";
+  uart_putc(hex[(val >> 4) & 0x0Fu]);
+  uart_putc(hex[val & 0x0Fu]);
 }
 
-/* ---------- Padrao ---------- */
-/* xorshift32 e bijetivo: palavras diferentes geram valores diferentes */
-static uint32_t pattern(uint32_t word, uint32_t seed) {
-  uint32_t x = word ^ seed;
-  x ^= x << 13;
-  x ^= x >> 17;
-  x ^= x << 5;
-  return x;
+/* ---------- SPI_B (SPI NOR Flash: leitura apenas) ---------- */
+
+static uint8_t spib_transfer(uint8_t byte) {
+  while (SPIB_STATUS & SPI_XFER_BIT) {
+  }
+  SPI_B->data = byte;
+  while (SPIB_STATUS & SPI_XFER_BIT) {
+  }
+  return (uint8_t)(SPIB_STATUS & SPI_DATA_MASK);
 }
 
-/* Valor que deve ser lido em 'addr' com 'size' bytes (little-endian) */
-static uint32_t expected_at(uint32_t addr, int size, int sign, uint32_t seed,
-                            uint32_t inv) {
-  uint32_t w = pattern((addr - SDRAM_BASE) >> 2, seed) ^ inv;
-  uint32_t v = w >> ((addr & 3u) * 8u);
+static void flash_cs_assert(void) { SPI_B->cs = 0; }
 
-  if (size == 1)
-    return sign ? (uint32_t)(int)(signed char)v : (v & 0xFFu);
-  if (size == 2)
-    return sign ? (uint32_t)(int)(short)v : (v & 0xFFFFu);
-  return w;
+static void flash_cs_deassert(void) {
+  SPI_B->cs = 1;
+  spib_transfer(0xFFu);
 }
 
-/* ---------- Acesso ---------- */
-static void write_mem(uint32_t addr, int size, uint32_t v) {
-  if (size == 1)
-    *(volatile uint8_t *)addr = (uint8_t)v; /* sb */
-  else if (size == 2)
-    *(volatile uint16_t *)addr = (uint16_t)v; /* sh */
-  else
-    *(volatile uint32_t *)addr = v; /* sw */
+static void flash_read_jedec_id(uint8_t id[3]) {
+  flash_cs_assert();
+  spib_transfer(0x9Fu);
+  id[0] = spib_transfer(0xFFu);
+  id[1] = spib_transfer(0xFFu);
+  id[2] = spib_transfer(0xFFu);
+  flash_cs_deassert();
 }
 
-static uint32_t read_mem(uint32_t addr, int size, int sign) {
-  if (size == 1) {
-    if (sign)
-      return (uint32_t)(int)*(volatile signed char *)addr; /* lb */
-    return *(volatile uint8_t *)addr;                      /* lbu */
+static void flash_read(uint32_t addr, uint8_t *buf, uint32_t len) {
+  flash_cs_assert();
+  spib_transfer(0x03u);
+  spib_transfer((uint8_t)(addr >> 16));
+  spib_transfer((uint8_t)(addr >> 8));
+  spib_transfer((uint8_t)(addr));
+  for (uint32_t i = 0; i < len; i++) {
+    buf[i] = spib_transfer(0xFFu);
   }
-  if (size == 2) {
-    if (sign)
-      return (uint32_t)(int)*(volatile short *)addr; /* lh */
-    return *(volatile uint16_t *)addr;               /* lhu */
-  }
-  return *(volatile uint32_t *)addr; /* lw */
+  flash_cs_deassert();
 }
 
-/* ---------- Diagnostico ---------- */
-static void diagnose(uint32_t addr, int wsize, int rsize, uint32_t seed,
-                     uint32_t inv, uint32_t exp, uint32_t got, uint32_t again) {
-  uart_puts("  suspeita: ");
+static int flash_read_dump(uint32_t addr, uint32_t len) {
+  uint8_t id[3];
+  flash_read_jedec_id(id);
 
-  if (again == exp) {
-    uart_puts("releitura certa -> captura da leitura (dout/timing)\r\n");
-    return;
-  }
-
-  /* O valor lido pertence a um endereco que difere em um bit? */
-  if (rsize == 4) {
-    for (int bit = 2; bit < 23; bit++) {
-      uint32_t other = SDRAM_BASE + ((addr - SDRAM_BASE) ^ (1u << bit));
-      if (got == expected_at(other, 4, 0, seed, inv)) {
-        uart_puts("dado de ");
-        uart_puthex32(other);
-        uart_puts(" -> mapeamento banco/linha/coluna\r\n");
-        return;
-      }
-    }
-  }
-
-  if (wsize < 4)
-    uart_puts("escrita parcial -> DQM ou dq_out\r\n");
-  else if (rsize < 4)
-    uart_puts("leitura parcial -> selecao de byte/sinal na CPU ou bus\r\n");
-  else
-    uart_puts("dado corrompido -> timing, linha de dados ou refresh\r\n");
-}
-
-/* ---------- Uma fase: escreve tudo, depois le tudo ---------- */
-static uint32_t run_phase(const char *name, int wsize, int rsize, int sign,
-                          uint32_t seed, uint32_t inv) {
-  uint32_t end = SDRAM_BASE + SDRAM_SIZE;
-  uint32_t errors = 0;
-
-  uart_puts("\r\n== ");
-  uart_puts(name);
-  uart_puts(" ==\r\nescrevendo ");
-  for (uint32_t a = SDRAM_BASE; a < end; a += (uint32_t)wsize) {
-    write_mem(a, wsize, expected_at(a, wsize, 0, seed, inv));
-    if ((a & 0xFFFFFu) == 0)
-      uart_putc('.');
-  }
-
-  uart_puts("\r\nlendo      ");
-  for (uint32_t a = SDRAM_BASE; a < end; a += (uint32_t)rsize) {
-    uint32_t got = read_mem(a, rsize, sign);
-    uint32_t exp = expected_at(a, rsize, sign, seed, inv);
-
-    if ((a & 0xFFFFFu) == 0)
-      uart_putc('.');
-
-    if (got == exp)
-      continue;
-
-    errors++;
-    if (errors > MAX_PRINT)
-      continue;
-
-    uint32_t again = read_mem(a, rsize, sign);
-    uart_puts("\r\nERRO em ");
-    uart_puthex32(a);
-    uart_puts("\r\n  esperado ");
-    uart_puthex32(exp);
-    uart_puts("  lido ");
-    uart_puthex32(got);
-    uart_puts("\r\n  xor      ");
-    uart_puthex32(exp ^ got);
-    uart_puts("  releitura ");
-    uart_puthex32(again);
-    uart_puts("\r\n");
-    diagnose(a, wsize, rsize, seed, inv, exp, got, again);
-  }
-
-  uart_puts("\r\nerros: ");
-  uart_puthex32(errors);
+  uart_puts("\r\nJEDEC: ");
+  uart_puthex8(id[0]);
+  uart_putc(' ');
+  uart_puthex8(id[1]);
+  uart_putc(' ');
+  uart_puthex8(id[2]);
   uart_puts("\r\n");
-  return errors;
-}
 
-/* ---------- Retencao (auto-refresh) ---------- */
-static uint32_t retention_test(void) {
-  uint32_t end = SDRAM_BASE + SDRAM_SIZE;
-  uint32_t errors = 0;
-
-  uart_puts("\r\n== retencao ==\r\n");
-  for (uint32_t a = SDRAM_BASE; a < end; a += 4)
-    write_mem(a, 4, expected_at(a, 4, 0, 0xC0FFEE00u, 0));
-
-  uart_puts("esperando...\r\n");
-  for (volatile uint32_t i = 0; i < 10000000u; i++) {
+  if ((id[0] == 0x00u && id[1] == 0x00u && id[2] == 0x00u) ||
+      (id[0] == 0xFFu && id[1] == 0xFFu && id[2] == 0xFFu)) {
+    return -1;
   }
 
-  for (uint32_t a = SDRAM_BASE; a < end; a += 4) {
-    uint32_t got = read_mem(a, 4, 0);
-    if (got == expected_at(a, 4, 0, 0xC0FFEE00u, 0))
-      continue;
-    if (errors++ < MAX_PRINT) {
-      uart_puts("ERRO em ");
-      uart_puthex32(a);
-      uart_puts(" lido ");
-      uart_puthex32(got);
-      uart_puts(" -> conferir refresh\r\n");
+  uint8_t buf[64];
+  while (len > 0) {
+    uint32_t chunk = (len > sizeof(buf)) ? sizeof(buf) : len;
+    flash_read(addr, buf, chunk);
+
+    for (uint32_t i = 0; i < chunk; i++) {
+      uart_puthex8(buf[i]);
+      uart_putc(((i & 0x0Fu) == 0x0Fu) ? '\n' : ' ');
+      if ((i & 0x0Fu) == 0x0Fu)
+        uart_putc('\r');
     }
+
+    addr += chunk;
+    len -= chunk;
   }
-
-  uart_puts("erros: ");
-  uart_puthex32(errors);
-  uart_puts("\r\n");
-  return errors;
-}
-
-static void run_sdram_test(void) {
-  uint32_t total = 0;
-  *OUT_LED = 0;
-
-  total += run_phase("sw / lw", 4, 4, 0, 0x12345678u, 0);
-  total += run_phase("sw / lw invertido", 4, 4, 0, 0x12345678u, 0xFFFFFFFFu);
-  total += run_phase("sh / lhu", 2, 2, 0, 0xA5A51234u, 0);
-  total += run_phase("sb / lbu", 1, 1, 0, 0x5A5A4321u, 0);
-  total += run_phase("sh / lw", 2, 4, 0, 0x0BADF00Du, 0);
-  total += run_phase("sb / lw", 1, 4, 0, 0xDEADBEEFu, 0);
-  total += run_phase("sw / lh", 4, 2, 1, 0x13579BDFu, 0);
-  total += run_phase("sw / lb", 4, 1, 1, 0x2468ACE0u, 0);
-  total += retention_test();
-
-  uart_puts("\r\nTOTAL de erros: ");
-  uart_puthex32(total);
-  uart_puts(total ? "  FAIL\r\n" : "  OK\r\n");
-  *OUT_LED = total ? 0x02 : 0x01;
+  return 0;
 }
 
 int main(void) {
-  run_sdram_test();
+  *OUT_LED = 0;
+  TIM_A->count = TICKS;
+
+  SPI_A->cs = 1;
+  SPI_B->cs = 1;
+  spib_transfer(0xFFu);
+
+  if (flash_read_dump(0x200000u, 64u) == 0) {
+    *OUT_LED = 0x01;
+  } else {
+    *OUT_LED = 0x02;
+  }
 
   while (1) {
     uint8_t flags = OUT_UART->flags;
     if ((flags & 2) && !(flags & 1)) {
-      if (OUT_UART->data == 't')
-        run_sdram_test();
+      uint8_t data = OUT_UART->data;
+      OUT_UART->data = data;
+
+      if (data == 'f') {
+        if (flash_read_dump(0x200000u, 64u) == 0) {
+          *OUT_LED = 0x01;
+        } else {
+          *OUT_LED = 0x02;
+        }
+      }
     }
   }
 }

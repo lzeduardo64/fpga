@@ -14,6 +14,11 @@ module top (
     input wire spi_miso,
     output wire spi_cs,
 
+    output wire flash_spi_clk,
+    output wire flash_spi_mosi,
+    input wire flash_spi_miso,
+    output wire flash_spi_cs,
+
     output wire O_sdram_clk,
     output wire O_sdram_cke,
     output wire O_sdram_cs_n,
@@ -30,9 +35,9 @@ module top (
     assign rst = 0;
 
     wire [31:0] addr;
-    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en, sdram_en, spia_en;
+    wire ram_en, rom_en, led_en, gpu_en, tim_a_en, led_ws2812_en, uart_en, sdram_en, spia_en, spib_en;
     wire [31:0] ram_data_out, rom_data_out, led_data_out, gpu_data_out, tim_a_data_out, led_ws2812_data, uart_dout, sdram_data_out;
-    wire [31:0] spia_data_out;
+    wire [31:0] spia_data_out, spib_data_out;
     wire cpu_write;
 
     wire [31:0] cpu_data_out;
@@ -46,6 +51,7 @@ module top (
                         : uart_en ? uart_dout
                         : sdram_en ? sdram_data_out
                         : spia_en ? spia_data_out
+                        : spib_en ? spib_data_out
                         : 32'h00000000;
 
     wire [2:0] cpu_funct3;
@@ -64,7 +70,8 @@ module top (
         .led_ws2812_en,
         .uart_en,
         .sdram_en,
-        .spia_en
+        .spia_en,
+        .spib_en
     );
 
     cpu core(
@@ -160,13 +167,27 @@ module top (
         .cs(spi_cs)
     );
 
+    spi flash_spi(
+        .clk(b_clk),
+        .cpu_en(spib_en),
+        .din(cpu_data_out),
+        .dout(spib_data_out),
+        .cpu_write,
+        .addr,
+
+        .mosi(flash_spi_mosi),
+        .miso(flash_spi_miso),
+        .sclk(flash_spi_clk),
+        .cs(flash_spi_cs)
+    );
+
 
     sdram i_sdram(
         .clk(b_clk),
         .cpu_en(sdram_en),
         .cpu_funct3,
         .cpu_write,
-        .addr(addr[23:0]),
+        .addr(addr[22:0]),
         .din(cpu_data_out),
         .dout(sdram_data_out),
         .ready(sdram_ready),
